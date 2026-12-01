@@ -27,3 +27,7 @@ abstract class WithInitializer {
   abstract annotated: number = 3;
   abstract accessor auto = 3;
 }
+
+abstract class OptionalConstructorName {
+  abstract "constructor"?(): void;
+}
