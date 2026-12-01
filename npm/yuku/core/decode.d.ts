@@ -16,6 +16,7 @@ import type {
   TokenKindMap,
   TokenList,
 } from "../types";
+import type { Dialect } from "./core";
 
 export interface Semantic {
   scope: {
@@ -96,6 +97,7 @@ export declare function decode(
   source: string,
   path: string | null,
   encoded?: EncodedNodes,
+  dialect?: Dialect | null,
 ): Decoded;
 export declare function decodeDiagnostics(
   buffer: ArrayBuffer,

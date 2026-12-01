@@ -14,6 +14,7 @@ const semantic_errors = 1 << 6;
 const attach_comments = 1 << 7;
 const tokens = 1 << 8;
 pub const utf16 = 1 << 9;
+const dialect = 1 << 10;
 
 const print_minify = 1 << 1;
 const print_compact = 1 << 2;
@@ -131,6 +132,7 @@ fn parseOptions(flags: u32) error{InvalidTree}!parser.Options {
         .preserve_parens = flags & preserve_parens != 0,
         .comments = if (flags & attach_comments != 0) .attach else .collect,
         .tokens = flags & tokens != 0,
+        .dialect = flags & dialect != 0,
     };
 }
 

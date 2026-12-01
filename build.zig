@@ -13,8 +13,13 @@ pub fn build(b: *std.Build) void {
         "Compile source-map support into the code generator (default true)",
     ) orelse true);
     const codegen_options = options.createModule();
+    const dialect = b.option(
+        std.Build.LazyPath,
+        "dialect",
+        "Zig source file of a dialect to compile into the parser (default: none)",
+    );
 
-    const parser = addParser(b, codegen_options, "parser", target, optimize);
+    const parser = addParser(b, codegen_options, "parser", target, optimize, dialect);
     const spec = parser.import_table.get("spec").?;
     const transfer = createTransfer(b, parser);
 
@@ -50,7 +55,7 @@ pub fn build(b: *std.Build) void {
     zig_tests.setCwd(b.path("."));
     test_step.dependOn(&zig_tests.step);
 
-    const safe_parser = addParser(b, codegen_options, null, host, .safe);
+    const safe_parser = addParser(b, codegen_options, null, host, .safe, dialect);
     const fuzz = b.addRunArtifact(b.addExecutable(.{
         .name = "fuzz",
         .root_module = withParser(b, "src/parser/testing/fuzz/main.zig", safe_parser),
@@ -66,7 +71,7 @@ pub fn build(b: *std.Build) void {
         .dependOn(&b.addInstallArtifact(codegen_reference, .{}).step);
 
     const profile_target = b.resolveTargetQuery(.{ .cpu_model = .baseline });
-    const profile_parser = addParser(b, codegen_options, null, profile_target, .fast);
+    const profile_parser = addParser(b, codegen_options, null, profile_target, .fast, null);
     const profile = b.addExecutable(.{
         .name = "profile",
         .root_module = b.createModule(.{
@@ -92,7 +97,7 @@ pub fn build(b: *std.Build) void {
         .cpu_model = .{ .explicit = &std.Target.wasm.cpu.mvp },
         .cpu_features_add = std.Target.wasm.featureSet(&.{.simd128}),
     });
-    _ = addParser(b, codegen_options, "parser-wasm", wasm_target, .fast);
+    _ = addParser(b, codegen_options, "parser-wasm", wasm_target, .fast, dialect);
     const yuku_wasm = addWasmFrom(b, b, "yuku");
     b.step("wasm", "Build the WebAssembly module")
         .dependOn(&b.addInstallArtifact(yuku_wasm, .{}).step);
@@ -104,7 +109,8 @@ pub fn build(b: *std.Build) void {
         var query = platform.query;
         query.cpu_model = .baseline;
         const module_name = b.fmt("parser-{s}", .{platform.name});
-        _ = addParser(b, codegen_options, module_name, b.resolveTargetQuery(query), .fast);
+        const native_target = b.resolveTargetQuery(query);
+        _ = addParser(b, codegen_options, module_name, native_target, .fast, dialect);
         const addon = addAddonFrom(b, b, platform.name);
         const addon_files = b.addUpdateSourceFiles();
         addon_files.addCopyFileToSource(
@@ -241,6 +247,7 @@ fn addParser(
     name: ?[]const u8,
     target: std.Build.ResolvedTarget,
     optimize: std.lang.Optimize,
+    dialect: ?std.Build.LazyPath,
 ) *Module {
     const util = b.createModule(.{
         .root_source_file = b.path("src/util/root.zig"),
@@ -265,6 +272,12 @@ fn addParser(
     };
     const parser = if (name) |n| b.addModule(n, options) else b.createModule(options);
     spec.addImport("parser", parser);
+    parser.addImport("dialect", if (dialect) |source| b.createModule(.{
+        .root_source_file = source,
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "parser", .module = parser }},
+    }) else b.addOptions().createModule());
     return parser;
 }
 

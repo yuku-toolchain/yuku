@@ -7,6 +7,7 @@ const output = @import("output.zig");
 const sourcemap = @import("sourcemap.zig");
 const utils = @import("utils.zig");
 const lexical = @import("../lexical.zig");
+const dialect = @import("../dialect.zig");
 
 const source_maps = @import("codegen_options").source_maps;
 
@@ -679,8 +680,10 @@ const Printer = struct {
             .call_expression, .import_expression => ctx.no_call,
             .chain_expression => ctx.no_call or ctx.no_chain or ctx.prec >= Precedence.Call,
             .ts_instantiation_expression => ctx.no_instantiation,
-            .jsx_element, .jsx_fragment => ctx.prec >= Precedence.Call,
+            .jsx_element, .jsx_fragment => ctx.prec >= Precedence.Call or
+                lead == .stmt and dialect.has(.statement),
             .binary_expression => ctx.no_in and node.operator == .in,
+            .dialect => ctx.prec >= Precedence.Call,
             else => false,
         };
         const fixed = comptime precedenceOf(tag);
@@ -830,11 +833,15 @@ const Printer = struct {
                 std.debug.panic("codegen: {s} is emitted by its parent", .{@tagName(tag)});
             },
 
-            .block_statement, .ts_module_block => self.printBlock(idx, n.body, .statements),
-            .function_body => self.printBlock(idx, n.body, .prologue),
-            .class_body, .ts_interface_body => self.printBlock(idx, n.body, .members),
-            .ts_type_literal => self.printBlock(idx, n.members, .members),
-            .ts_enum_body => self.printBlock(idx, n.members, .enumerators),
+            .block_statement, .ts_module_block => {
+                self.printBlock(idx, self.tree.extra(n.body), .statements);
+            },
+            .function_body => self.printBlock(idx, self.tree.extra(n.body), .prologue),
+            .class_body, .ts_interface_body => {
+                self.printBlock(idx, self.tree.extra(n.body), .members);
+            },
+            .ts_type_literal => self.printBlock(idx, self.tree.extra(n.members), .members),
+            .ts_enum_body => self.printBlock(idx, self.tree.extra(n.members), .enumerators),
             // never deferred, `if(x);` needs the `;` to materialize the body
             .empty_statement => self.out.writeByte(';'),
             .debugger_statement => self.print(.{ "debugger", inside(idx), semi }),
@@ -1066,10 +1073,10 @@ const Printer = struct {
         self.printStmtList(items, body);
     }
 
-    fn printBlock(self: *Self, idx: NodeIndex, items: IndexRange, body: Body) void {
+    fn printBlock(self: *Self, idx: NodeIndex, items: []const NodeIndex, body: Body) void {
         self.out.writeByte('{');
         if (items.len > 0) {
-            self.printIndentedStmtList(self.tree.extra(items), body);
+            self.printIndentedStmtList(items, body);
             self.pending_semi = false;
             self.newline();
         } else if (self.comments_on) {
@@ -1115,7 +1122,7 @@ const Printer = struct {
 
     fn emit_static_block(self: *Self, idx: NodeIndex, b: *const ast.StaticBlock) void {
         self.print(.{ "static", sp });
-        self.printBlock(idx, b.body, .statements);
+        self.printBlock(idx, self.tree.extra(b.body), .statements);
     }
 
     fn emit_directive(self: *Self, d: *const ast.Directive) void {
@@ -1867,6 +1874,15 @@ const Printer = struct {
         if (self.jsxDecodesTo(raw, text)) return self.out.writeRawStr(raw);
         self.writeCharReferences(text, "&<>{}");
     }
+
+    fn emit_dialect(self: *Self, idx: NodeIndex, n: *const ast.Dialect) void {
+        if (dialect.shape(n.kind).text) return self.out.writeRawStr(self.tree.string(n.text));
+        if (comptime !dialect.prints) {
+            return self.diagnose(idx, "A dialect node prints only with its dialect");
+        }
+        var printer: DialectPrinter = .{ .inner = self, .index = idx };
+        dialect.print(&printer, n.kind, self.tree.extra(n.children));
+    }
 };
 
 fn fixedString(comptime tag: NodeTag) ?[]const u8 {
@@ -2063,6 +2079,36 @@ fn precedenceOf(tag: NodeTag) u8 {
         else => Precedence.Grouping,
     };
 }
+
+/// The printer as a dialect's `print` drives it.
+pub const DialectPrinter = struct {
+    inner: *Printer,
+    index: NodeIndex,
+
+    pub inline fn tree(w: *const DialectPrinter) *const Tree {
+        return w.inner.tree;
+    }
+
+    /// Writes code, spaced from the code before it where the two would merge.
+    pub inline fn write(w: *const DialectPrinter, code: []const u8) void {
+        w.inner.out.writeStr(code);
+    }
+
+    /// Writes a space in the pretty format.
+    pub inline fn space(w: *const DialectPrinter) void {
+        w.inner.out.space();
+    }
+
+    /// Prints any node, standard or the dialect's.
+    pub inline fn node(w: *const DialectPrinter, index: NodeIndex) void {
+        w.inner.emit(index);
+    }
+
+    /// Prints statements between braces.
+    pub inline fn block(w: *const DialectPrinter, items: []const NodeIndex) void {
+        w.inner.printBlock(w.index, items, .statements);
+    }
+};
 
 test {
     _ = output;

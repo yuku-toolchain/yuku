@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const entries = @import("entries.zig");
 const transfer = @import("transfer/root.zig");
+const parser = @import("parser");
 
 const gpa = std.heap.wasm_allocator;
 
@@ -101,3 +102,10 @@ const Prefixed = struct {
         return out[4..];
     }
 };
+
+const description = std.mem.toBytes(@as(u32, parser.dialect.description.len)) ++
+    parser.dialect.description[0..parser.dialect.description.len].*;
+
+export fn dialect() usize {
+    return if (parser.dialect.bound) @intFromPtr(&description) else 0;
+}

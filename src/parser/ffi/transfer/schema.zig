@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("parser").ast;
+const dialect = @import("parser").dialect;
 
 pub const Tag = ast.NodeTag;
 
@@ -295,6 +296,7 @@ const fields = .{
             .jsx_fragment,
         },
     },
+    .dialect = .{ .children = .{ .null, .any } },
 };
 
 pub const Field = struct {
@@ -306,7 +308,7 @@ pub const Field = struct {
         const closed = structural.bits;
         if (field.open and tag < closed.capacity() and !closed.isSet(tag)) return true;
         inline for (field.tags) |allowed| if (@backingInt(allowed) == tag) return true;
-        return false;
+        return dialect.bound;
     }
 };
 

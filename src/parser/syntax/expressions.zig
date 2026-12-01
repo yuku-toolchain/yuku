@@ -19,6 +19,7 @@ const grammar = @import("../grammar.zig");
 const static_semantics = @import("spec").static_semantics;
 const ts = @import("ts/expressions.zig");
 const ts_types = @import("ts/types.zig");
+const dialect = @import("../dialect.zig");
 
 pub const ParseExpressionOptions = packed struct {
     /// `[In]`
@@ -48,10 +49,32 @@ pub fn parseExpression(
 ) Error!?ast.NodeIndex {
     try parser.descend();
     defer parser.ascend();
-    var left = try parsePrefix(parser, min_precedence, options) orelse return null;
+    const first = try parsePrefix(parser, min_precedence, options) orelse return null;
+    return parseExpressionFrom(parser, first, min_precedence, options);
+}
+
+pub inline fn parseExpressionFrom(
+    parser: *Parser,
+    first: ast.NodeIndex,
+    min_precedence: u8,
+    options: ParseExpressionOptions,
+) Error!?ast.NodeIndex {
+    var left = first;
     const is_ts = parser.tree.isTs();
 
     while (true) {
+        if (comptime dialect.has(.operator)) {
+            switch (try dialect.claim(.operator, parser, .{ left, min_precedence })) {
+                .decline => {},
+                .node => |node| {
+                    left = node;
+                    continue;
+                },
+                .failed => return null,
+                .end => break,
+            }
+        }
+
         const current_token = parser.current_token;
 
         // `f<T>(x)` binds as a call before the precedence gate can read a relational `f < T`
@@ -107,6 +130,10 @@ inline fn parsePrefix(
     precedence: u8,
     options: ParseExpressionOptions,
 ) Error!?ast.NodeIndex {
+    if (comptime dialect.has(.expression)) {
+        if (try dialect.at(.expression, parser, .{})) |expression| return expression;
+    }
+
     const tag = parser.current_token.tag;
 
     if (tag == .identifier) {

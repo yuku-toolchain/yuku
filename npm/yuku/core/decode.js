@@ -487,6 +487,7 @@ const CHILD_SLOTS = [
   [],
   [],
   [0, 1],
+  [1, 1],
 ];
 const IS_NODE = [
   true,
@@ -497,6 +498,7 @@ const IS_NODE = [
   true,
   false,
   false,
+  true,
   true,
   true,
   true,
@@ -880,6 +882,11 @@ function _decodeJSXMemberExpression(decoder, i, b, flags, start, end) { const { 
 function _decodeJSXSpreadAttribute(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1]; return { type: "JSXSpreadAttribute", start, end, argument: f1 !== NULL ? node(f1) : null }; }
 function _decodeJSXEmptyExpression(decoder, i, b, flags, start, end) { return { type: "JSXEmptyExpression", start, end }; }
 function _decodeJSXSpreadChild(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1]; return { type: "JSXSpreadChild", start, end, expression: f1 !== NULL ? node(f1) : null }; }
+function _decodeDialect(decoder, i, b, flags, start, end) { const { _u32, dialect, nodeArrHoles, str } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4]; const shape = dialect.shapes[flags];
+if (shape.text) return str(f3, f4);
+const r = _shaped(shape, start, end, nodeArrHoles(f1, f2));
+dialect.nodes.set(r, flags);
+return r; }
 const KIND_DECODERS = [
   _decodeSequenceExpression,
   _decodeParenthesizedExpression,
@@ -1052,8 +1059,9 @@ const KIND_DECODERS = [
   _decodeJSXEmptyExpression,
   null,
   _decodeJSXSpreadChild,
+  _decodeDialect,
 ];
-function decode(buffer, source, path, encoded) {
+function decode(buffer, source, path, encoded, dialect) {
   const _u8 = new Uint8Array(buffer);
   const _u32 = new Int32Array(buffer, 0, buffer.byteLength >> 2);
   if (BIG_ENDIAN) _hostOrder(_u32, 0, 9);
@@ -1179,7 +1187,12 @@ const s = r.indexOf("_") === -1 ? r : r.replace(/_/g, "");
 const v = (flags & 3) === 2 && s[1] !== "o" && s[1] !== "O" ? parseInt(s.slice(1), 8) : +s;
 return { type: "Literal", start, end, value: v, raw: r }; }
     case 42: { const f1 = _u32[b + 1], f2 = _u32[b + 2]; return _isTs ? { type: "Identifier", start, end, name: str(f1, f2), decorators: [], optional: false, typeAnnotation: null } : { type: "Identifier", start, end, name: str(f1, f2) }; }
-    case 44: { const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4], f5 = _u32[b + 5]; return _isTs ? { type: "Identifier", start, end, name: str(f1, f2), decorators: nodeArr(f3, f4), typeAnnotation: f5 !== NULL ? node(f5) : null, optional: !!(flags & 1) } : { type: "Identifier", start, end, name: str(f1, f2) }; }
+    case 44: { const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4], f5 = _u32[b + 5]; const r = _isTs
+  ? { type: "Identifier", start, end, name: str(f1, f2), decorators: nodeArr(f3, f4),
+      typeAnnotation: f5 !== NULL ? node(f5) : null, optional: !!(flags & 1) }
+  : { type: "Identifier", start, end, name: str(f1, f2) };
+if (dialect != null) dialect.bindings.add(r);
+return r; }
     case 45: { const f1 = _u32[b + 1], f2 = _u32[b + 2]; return _isTs ? { type: "Identifier", start, end, name: str(f1, f2), decorators: [], optional: false, typeAnnotation: null } : { type: "Identifier", start, end, name: str(f1, f2) }; }
     case 47: { const f1 = _u32[b + 1]; return _isTs ? { type: "ExpressionStatement", start, end, expression: f1 !== NULL ? node(f1) : null, directive: null } : { type: "ExpressionStatement", start, end, expression: f1 !== NULL ? node(f1) : null }; }
     case 48: { const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3]; return { type: "IfStatement", start, end, test: f1 !== NULL ? node(f1) : null, consequent: f2 !== NULL ? node(f2) : null, alternate: f3 !== NULL ? node(f3) : null }; }
@@ -1250,7 +1263,7 @@ return { type: "JSXText", start, end, value: f1 === f3 ? raw : str(f1, f2), raw 
     _count = _n.length;
   }
   const nodeOf = encoded === undefined ? nodeAt : (i) => _n[i] ?? null;
-  const _decoder = { _isTs, _src, _u32, fnParams, node, nodeArr, nodeArrHoles, str };
+  const _decoder = { _isTs, _src, _u32, dialect, fnParams, node, nodeArr, nodeArrHoles, str };
   const _nw = encoded === undefined ? _u32 : encoded.nodes;
   const _nb = encoded === undefined ? _nodesOff >> 2 : 0;
   const _ew = encoded === undefined ? _u32 : encoded.extras;
@@ -1472,4 +1485,11 @@ return { type: "JSXText", start, end, value: f1 === f3 ? raw : str(f1, f2), raw 
     parentIndex: (i) => _parents()[i],
   };
 }
-export { BindingFlags, decode, decodeDiagnostics, TokenKind };
+function _shaped(shape, start, end, children) {
+  const r = { type: shape.type, start, end, ...shape.properties };
+  const fields = shape.fields, extra = children.length - fields.length;
+  for (let i = 0, j = 0; i < fields.length; i++) {
+    r[fields[i]] = i === shape.list ? children.slice(j, (j += extra + 1)) : children[j++];
+  }
+  return r;
+}export { BindingFlags, decode, decodeDiagnostics, TokenKind };

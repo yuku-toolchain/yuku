@@ -65,6 +65,16 @@ pub fn generate(w: *Writer) Writer.Error!void {
     try writeChildTables(w);
     try writeKindDecoders(w);
     try writeDecode(w);
+    try w.writeAll(
+        \\function _shaped(shape, start, end, children) {
+        \\  const r = { type: shape.type, start, end, ...shape.properties };
+        \\  const fields = shape.fields, extra = children.length - fields.length;
+        \\  for (let i = 0, j = 0; i < fields.length; i++) {
+        \\    r[fields[i]] = i === shape.list ? children.slice(j, (j += extra + 1)) : children[j++];
+        \\  }
+        \\  return r;
+        \\}
+    );
     try w.writeAll("export { BindingFlags, decode, decodeDiagnostics, TokenKind };\n");
 }
 
@@ -369,11 +379,12 @@ fn writeChildTables(w: *Writer) !void {
         try w.writeAll("  [" ++ slots ++ "],\n");
     }
     try w.writeAll("];\nconst IS_NODE = [\n");
-    inline for (tags) |tag| try w.print("  {},\n", .{comptime typesOf(tag).len != 0});
+    inline for (tags) |tag| {
+        try w.print("  {},\n", .{comptime typesOf(tag).len != 0 or eql(tag, "dialect")});
+    }
     try w.writeAll("];\n");
 }
 
-// common kinds decode inline, the rest in small functions V8 can reoptimize one at a time
 pub const inline_kinds = [_][]const u8{
     "identifier_reference",     "identifier_name",     "member_expression",
     "call_expression",          "binding_identifier",  "string_literal",
@@ -388,7 +399,7 @@ pub const inline_kinds = [_][]const u8{
 };
 
 const decoder_fields = [_][]const u8{
-    "_isTs", "_src",    "_u32",         "fnParams",
+    "_isTs", "_src",    "_u32",         "dialect", "fnParams",
     "node",  "nodeArr", "nodeArrHoles", "str",
 };
 
@@ -467,7 +478,7 @@ fn writeDecode(w: *Writer) !void {
     const items = comptime rt.layout(Params, field(Params, "items")).slot + slots_word;
     const ModuleFlags = module_record.Flags;
     try w.writeAll(comptime js(
-        \\function decode(buffer, source, path, encoded) {
+        \\function decode(buffer, source, path, encoded, dialect) {
         \\  const _u8 = new Uint8Array(buffer);
         \\  const _u32 = new Int32Array(buffer, 0, buffer.byteLength >> 2);
         \\  if (BIG_ENDIAN) _hostOrder(_u32, 0, #Header);
@@ -1112,6 +1123,21 @@ const specials = [_]Special{
     .{ .tag = "ts_this_parameter", .types = &.{"Identifier"}, .body =
     \\return { type: "Identifier", start, end, decorators: [], name: "this", optional: false,
     \\  typeAnnotation: @type_annotation };
+    },
+    .{ .tag = "binding_identifier", .body =
+    \\const r = _isTs
+    \\  ? { type: "Identifier", start, end, name: @name, decorators: @decorators,
+    \\      typeAnnotation: @type_annotation, optional: @optional }
+    \\  : { type: "Identifier", start, end, name: @name };
+    \\if (dialect != null) dialect.bindings.add(r);
+    \\return r;
+    },
+    .{ .tag = "dialect", .types = &.{}, .body =
+    \\const shape = dialect.shapes[flags];
+    \\if (shape.text) return @text;
+    \\const r = _shaped(shape, start, end, @children);
+    \\dialect.nodes.set(r, flags);
+    \\return r;
     },
 };
 

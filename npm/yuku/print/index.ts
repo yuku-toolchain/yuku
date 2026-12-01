@@ -1,4 +1,5 @@
 import { assertNode } from "../ast/walk";
+import type { Core } from "../core/core";
 import { decodeDiagnostics } from "../core/decode";
 import { encode } from "../core/encode";
 import { isTs, shippedCore, treeFlags } from "../core/read";
@@ -39,6 +40,8 @@ export interface PrintOptions {
   comments?: Comments;
   /** Needs a file, for its source and path. @default false */
   sourceMap?: boolean | SourceMapOptions;
+  /** The Zig core to print with, such as one with a dialect. @default the file's, or yuku's */
+  core?: Core;
 }
 
 export interface SourceMap {
@@ -66,6 +69,7 @@ const OPTIONS: ReadonlySet<string> = new Set([
   "quotes",
   "comments",
   "sourceMap",
+  "core",
 ]);
 const SOURCE_MAP_OPTIONS: ReadonlySet<string> = new Set(["file", "sourceRoot", "sourcesContent"]);
 
@@ -95,8 +99,8 @@ export function print(target: SourceFile | Node, options: PrintOptions = {}): Pr
   if (buffer === null) {
     const node = target instanceof SourceFile ? target.program : target;
     if (node.type === "Hashbang") return { code: `#!${node.value}`, diagnostics: [], map: null };
-    const tree = encode(node, file !== null && isTs(file.lang), false);
-    const core = file === null ? shippedCore : file._core;
+    const core = options.core ?? file?._core ?? shippedCore;
+    const tree = encode(node, file !== null && isTs(file.lang), false, core.backend().dialect);
     const flags = file === null ? 0 : treeFlags(file.lang, file.sourceType);
     buffer = core.backend().runTree("printTree", tree, source, flags, bits);
   }

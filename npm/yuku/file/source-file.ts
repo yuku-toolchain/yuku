@@ -1,5 +1,5 @@
 import { slotOf, walk } from "../ast/walk";
-import type { Core } from "../core/core";
+import type { Core, Dialect } from "../core/core";
 import { decode, type Decoded, type EncodedNodes, type Semantic } from "../core/decode";
 import { encode } from "../core/encode";
 import { isTs, parseFlags, shippedCore, sourceText, treeFlags } from "../core/read";
@@ -48,8 +48,9 @@ export interface FileOptions {
 export interface ParseOptions extends FileOptions {
   /** Build the semantic model. @default false */
   analyze?: boolean;
-  /** The file path, which `lang` and `sourceType` default from. */
+  /** The file path, which `lang`, `sourceType` and the dialect default from. */
   path?: string;
+  /** The Zig core to run, such as one with a dialect compiled in. @default the core yuku ships */
   core?: Core;
 }
 
@@ -101,6 +102,8 @@ export class SourceFile {
   private model: Model | null = null;
   private lines: number[] | null = null;
   private solo: Project | null = null;
+  /** @internal */
+  readonly _dialect: Dialect | null;
 
   /** @internal */
   constructor(source: string | Uint8Array, options: ParseOptions, project: Project | null) {
@@ -110,12 +113,14 @@ export class SourceFile {
     this.project = project;
     this._core = options.core ?? shippedCore;
     const backend = this._core.backend();
-    const { lang, sourceType, flags } = parseFlags(options);
+    const { lang, sourceType, flags, dialect } = parseFlags(options, backend.dialect);
     this.lang = lang;
     this.sourceType = sourceType;
     this.flags = flags;
+    this._dialect = dialect;
     const entry = project !== null || options.analyze === true ? "analyze" : "parse";
-    this.syntax = decode(backend.run(entry, text, flags, 0), text, this.path);
+    const buffer = backend.run(entry, text, flags, 0);
+    this.syntax = decode(buffer, text, this.path, undefined, dialect);
     this.analyzed = this.syntax;
     if (malformed >= 0) {
       const span = { start: malformed, end: malformed + 1 };
@@ -289,10 +294,10 @@ export class SourceFile {
 
   /** Builds the semantic model again for the program as it is now, on its own nodes. */
   reanalyze(): void {
-    const tree = encode(this.program, isTs(this.lang), true);
+    const tree = encode(this.program, isTs(this.lang), true, this._dialect);
     const flags = treeFlags(this.lang, this.sourceType);
     const buffer = this._core.backend().runTree("analyzeTree", tree, "", flags, 0);
-    this.analyzed = decode(buffer, "", this.path, tree as EncodedNodes);
+    this.analyzed = decode(buffer, "", this.path, tree as EncodedNodes, this._dialect);
     this.model = null;
     (this.project ?? this.solo)?._invalidate();
   }

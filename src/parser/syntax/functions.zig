@@ -8,6 +8,7 @@ const patterns = @import("patterns.zig");
 const expressions = @import("expressions.zig");
 const class = @import("class.zig");
 const ts = @import("ts/types.zig");
+const dialect = @import("../dialect.zig");
 
 const ParseFunctionOptions = struct {
     is_async: bool = false,
@@ -127,6 +128,9 @@ pub const BodyPresence = enum { required, optional };
 
 // `.null` when an optional body is absent
 pub inline fn parseFunctionBody(parser: *Parser, presence: BodyPresence) Error!?ast.NodeIndex {
+    if (comptime dialect.has(.function_body)) {
+        if (try parseDialectFunctionBody(parser)) |body| return body;
+    }
     if (presence == .optional and !parser.at(.left_brace)) return .null;
     return parseBlockFunctionBody(parser);
 }
@@ -341,4 +345,12 @@ fn isParameterPropertyModifierStart(parser: *Parser) bool {
         .left_bracket, .left_brace, .spread => true,
         else => next.tag.isIdentifierLike(),
     };
+}
+
+fn parseDialectFunctionBody(parser: *Parser) Error!??ast.NodeIndex {
+    const outer = parser.context;
+    defer parser.context = outer;
+    parser.context.@"return" = true;
+    parser.context.directive_prologue = true;
+    return dialect.at(.function_body, parser, .{});
 }

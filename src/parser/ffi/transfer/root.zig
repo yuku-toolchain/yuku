@@ -124,6 +124,7 @@ pub fn fieldSize(comptime Field: type) Layout {
     if (Field == ?ast.Hashbang) return .{ .bit = 1, .slot = 2 };
     if (Field == ast.NodeIndex) return .{ .bit = 0, .slot = 1 };
     if (Field == ast.IndexRange or Field == ast.String) return .{ .bit = 0, .slot = 2 };
+    if (Field == parser.dialect.Kind) return .{ .bit = 16, .slot = 0 };
     if (@typeInfo(Field) == .@"enum") return .{ .bit = enumBitWidth(Field), .slot = 0 };
     @compileError("a node field cannot be a '" ++ @typeName(Field) ++ "'");
 }
@@ -499,7 +500,7 @@ const Reader = struct {
                     .value = try reader.string(slots[0], slots[1]),
                 })
             else
-                try enumOf(Field, flagBits(n, at.bit, enumBitWidth(Field)));
+                try enumOf(Field, flagBits(n, at.bit, fieldSize(Field).bit));
         }
         return value;
     }

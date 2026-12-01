@@ -1,6 +1,7 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
 const static_semantics = @import("spec").static_semantics;
+const dialect = @import("../dialect.zig");
 
 const Allocator = std.mem.Allocator;
 
@@ -127,6 +128,7 @@ pub const ScopeTracker = struct {
         .ts_module_declaration,
         .class,
         .static_block,
+        .dialect,
     }));
 
     pub fn init(tree: *ast.Tree) Allocator.Error!ScopeTracker {
@@ -246,6 +248,9 @@ pub const ScopeTracker = struct {
                 try self.decorator_saved.append(self.allocator, self.current);
                 const on_class = parent != .null and self.tree.data(parent) == .class;
                 self.current = self.decoratorScope(on_class);
+            },
+            .dialect => if (dialect.shape(data.dialect.kind).block_scope) {
+                try self.pushScope(.block, index, false);
             },
             else => if (comptime opens_block.contains(tag)) {
                 try self.pushScope(.block, index, false);

@@ -1610,4 +1610,11 @@ export type Node =
   | TSParameterProperty
   | TSExternalModuleReference
   | TSOptionalType
-  | TSRestType;
+  | TSRestType
+  | DialectNodes[keyof DialectNodes];
+
+/** The `type` of every node but a dialect's. */
+export type StandardNodeType = Exclude<NodeType, keyof DialectNodes>;
+
+/** A dialect's nodes by `type`, which its package adds to `Node` by augmenting this. */
+export interface DialectNodes {}

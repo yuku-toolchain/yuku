@@ -10,6 +10,7 @@ pub const lexical = @import("lexical.zig");
 pub const traverser = @import("traverser/root.zig");
 pub const semantic = @import("semantic/root.zig");
 pub const codegen = @import("codegen/printer.zig");
+pub const dialect = @import("dialect.zig");
 
 test {
     _ = ast;

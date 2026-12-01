@@ -5,6 +5,7 @@ const ast = @import("../ast.zig");
 const lexical = @import("../lexical.zig");
 const binder = @import("binder.zig");
 const scope = @import("scope.zig");
+const dialect = @import("../dialect.zig");
 
 const Allocator = std.mem.Allocator;
 const static_semantics = spec.static_semantics;
@@ -309,6 +310,7 @@ pub const Checker = struct {
             .export_named_declaration,
             .export_default_declaration,
             .ts_module_block,
+            .dialect,
             => !is_strict or !through_labels,
             .if_statement => !is_strict and !through_labels,
             else => false,
@@ -982,7 +984,7 @@ pub const Checker = struct {
         while (iter.next()) |i| {
             const data = ctx.tree.data(i);
             if (data.isIteration()) return true;
-            if (or_switch and data == .switch_statement) return true;
+            if (or_switch and isSwitch(data)) return true;
             if (isFunctionBoundary(data)) return false;
         }
         return false;
@@ -1245,4 +1247,12 @@ fn enclosing(ctx: *const Ctx, comptime tags: []const ast.NodeTag) ?ast.NodeData 
         if (set.contains(data)) return data;
     }
     return null;
+}
+
+fn isSwitch(data: ast.NodeData) bool {
+    return switch (data) {
+        .switch_statement => true,
+        .dialect => |node| dialect.shape(node.kind).@"switch",
+        else => false,
+    };
 }

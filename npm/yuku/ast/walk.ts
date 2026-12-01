@@ -77,11 +77,14 @@ const NO_HANDLERS: Handlers = { enter: [], leave: [], children: null };
 const NO_KEYS: readonly string[] = [];
 const NO_NODES: Node[] = [];
 
-/** The fields of each node type that hold child nodes, in source order. */
-export const CHILD_KEYS: Readonly<Record<string, readonly string[]>> = Object.assign(
+const childKeys: Record<string, string[]> = Object.assign(
   Object.create(null),
   GENERATED_CHILD_KEYS,
 );
+const widened = new Set<string>();
+
+/** The fields of each node type that hold child nodes, in source order. */
+export const CHILD_KEYS: Readonly<Record<string, readonly string[]>> = childKeys;
 
 /** Walks a node depth-first in source order, every visitor of a list in one pass. */
 export function walk(node: Node, visitors: Visitors | readonly Visitors[]): void {
@@ -387,7 +390,12 @@ function handlersFor(visitors: readonly CompiledVisitor[], type: string): Handle
       if (hook.leave !== undefined) leave.unshift(hook.leave);
     }
   }
-  const children = type in CHILD_KEYS ? (CHILD_VISITORS[type] ?? null) : null;
+  const keys = CHILD_KEYS[type] ?? NO_KEYS;
+  const generated = widened.has(type) ? undefined : CHILD_VISITORS[type];
+  const children: ChildVisitor | null =
+    keys.length === 0
+      ? null
+      : (generated ?? ((node, visit, state) => keys.every((key) => visit(state, node[key], key))));
   return { enter, leave, children };
 }
 
@@ -473,4 +481,17 @@ function moveComments(old: Node, first: Node, last: Node): void {
   if (before.length > 0) first.comments = [...before, ...(first.comments ?? [])];
   if (after.length > 0) last.comments = [...(last.comments ?? []), ...after];
   delete old.comments;
+}
+
+export function addChildKeys(type: string, keys: readonly string[]): void {
+  const existing = childKeys[type];
+  if (existing === undefined) {
+    childKeys[type] = [...keys];
+    return;
+  }
+  for (const key of keys) {
+    if (existing.includes(key)) continue;
+    existing.push(key);
+    widened.add(type);
+  }
 }
