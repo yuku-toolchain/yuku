@@ -43,3 +43,14 @@ namespace N6 {
 namespace N6 {
   export var a = 2;
 }
+
+// Valid: a namespace that re-exports only an outer type merges with a value.
+declare namespace N7 {
+  interface J {}
+  namespace a {
+    export { J };
+  }
+}
+declare namespace N7 {
+  const a: number;
+}
