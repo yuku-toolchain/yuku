@@ -2,7 +2,7 @@
   "program": {
     "type": "Program",
     "start": 0,
-    "end": 635,
+    "end": 714,
     "sourceType": "script",
     "hashbang": null,
     "body": [
@@ -733,6 +733,76 @@
               "optional": false,
               "definite": false,
               "readonly": false,
+              "accessibility": null
+            }
+          ]
+        },
+        "typeParameters": null,
+        "superTypeArguments": null,
+        "implements": [],
+        "abstract": true,
+        "declare": false
+      },
+      {
+        "type": "ClassDeclaration",
+        "start": 636,
+        "end": 713,
+        "decorators": [],
+        "id": {
+          "type": "Identifier",
+          "start": 651,
+          "end": 674,
+          "name": "OptionalConstructorName",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "superClass": null,
+        "body": {
+          "type": "ClassBody",
+          "start": 675,
+          "end": 713,
+          "body": [
+            {
+              "type": "TSAbstractMethodDefinition",
+              "start": 679,
+              "end": 711,
+              "decorators": [],
+              "key": {
+                "type": "Literal",
+                "start": 688,
+                "end": 701,
+                "value": "constructor",
+                "raw": "\"constructor\""
+              },
+              "value": {
+                "type": "TSEmptyBodyFunctionExpression",
+                "start": 702,
+                "end": 711,
+                "id": null,
+                "generator": false,
+                "async": false,
+                "params": [],
+                "body": null,
+                "expression": false,
+                "typeParameters": null,
+                "returnType": {
+                  "type": "TSTypeAnnotation",
+                  "start": 704,
+                  "end": 710,
+                  "typeAnnotation": {
+                    "type": "TSVoidKeyword",
+                    "start": 706,
+                    "end": 710
+                  }
+                },
+                "declare": false
+              },
+              "kind": "method",
+              "computed": false,
+              "static": false,
+              "override": false,
+              "optional": true,
               "accessibility": null
             }
           ]
