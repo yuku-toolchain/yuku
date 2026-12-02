@@ -335,7 +335,7 @@ function _dialectNode(n, kind, d) {
 }
 function _part(n, key, v, d) {
   if (v === null || v === undefined) return -1;
-  if (typeof v === "object") return _node(v, ANY, d + 1);
+  if (typeof v === "object") return _node(v, _dialect.bindings.has(v) ? BINDING : ANY, d + 1);
   if (typeof v !== "string" || _dialect.text < 0) return _wrong(n, key, v);
   return _writeDialect(_dialect.text, 0, 0, v);
 }
@@ -3460,7 +3460,7 @@ function _node(n, ctx, d) {
     return _dialectNode(n, _dialect.nodes.get(n), d);
   }
   switch (n.type) {
-    case "Identifier": return ctx === BINDING ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d) : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _dialect !== null && _dialect.bindings.has(n) ? _BindingIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d);
+    case "Identifier": return ctx === BINDING ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d) : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d);
     case "MemberExpression": return _MemberExpression(n, ctx, d);
     case "CallExpression": return _CallExpression(n, ctx, d);
     case "Literal": return _literal(n);

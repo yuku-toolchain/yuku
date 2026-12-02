@@ -1622,4 +1622,4 @@ export function parse(source: string, options: Omit<ParseOptions, "core"> = {}):
 
 ## Examples
 
-- [yuku-tsrx](https://github.com/yuku-toolchain/yuku-tsrx), the [TSRX](https://tsrx.dev) language as a dialect and an npm package.
+- [yuku-tsrx](https://github.com/arshad-yaseen/yuku-tsrx), the [TSRX](https://tsrx.dev) language as a dialect and an npm package.

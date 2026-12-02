@@ -39,9 +39,7 @@ const choosers = .{
     .{
         "Identifier",
         "ctx === BINDING ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d)" ++
-            " : ctx === LABEL ? _LabelIdentifier(n, ctx, d)" ++
-            " : _dialect !== null && _dialect.bindings.has(n) ? _BindingIdentifier(n, ctx, d)" ++
-            " : _IdentifierReference(n, ctx, d)",
+            " : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d)",
     },
     .{ "Literal", "_literal(n)" },
     .{ "Property", "_ObjectProperty(n, ctx, d)" },
@@ -429,7 +427,7 @@ const runtime = decoder.js(
     \\}
     \\function _part(n, key, v, d) {
     \\  if (v === null || v === undefined) return -1;
-    \\  if (typeof v === "object") return _node(v, ANY, d + 1);
+    \\  if (typeof v === "object") return _node(v, _dialect.bindings.has(v) ? BINDING : ANY, d + 1);
     \\  if (typeof v !== "string" || _dialect.text < 0) return _wrong(n, key, v);
     \\  return _writeDialect(_dialect.text, 0, 0, v);
     \\}

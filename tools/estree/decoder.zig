@@ -400,8 +400,8 @@ pub const inline_kinds = [_][]const u8{
 };
 
 const decoder_fields = [_][]const u8{
-    "_isTs", "_src",    "_u32",         "dialect", "fnParams",
-    "node",  "nodeArr", "nodeArrHoles", "str",
+    "_isTs",        "_src", "_u32",    "dialect",      "fnParams",
+    "markBindings", "node", "nodeArr", "nodeArrHoles", "str",
 };
 
 comptime {
@@ -854,6 +854,26 @@ fn writeDecode(w: *Writer) !void {
         \\    });
         \\  }
         \\  let _program, _diagnostics, _comments, _tokens;
+        \\  function markBindings(s, children) {
+        \\    for (let j = 0; j < children.length; j++) {
+        \\      if (_binds(_u32[_extraBase + s + j])) dialect.bindings.add(children[j]);
+        \\    }
+        \\  }
+        \\  function _binds(x) {
+        \\    if (x === NULL) return false;
+        \\    const b = x * #PackedNode + #Header, tag = _u32[b] & 255, ops = CHILD_SLOTS[tag];
+        \\    if (tag === #binding) return true;
+        \\    if (#not_pattern) return false;
+        \\    for (let q = 0; q < ops.length; q += 2) {
+        \\      const at = b + ops[q + 1];
+        \\      if (ops[q] === 0 && _binds(_u32[at])) return true;
+        \\      if (ops[q] === 0) continue;
+        \\      for (let j = 0; j < _u32[at + 1]; j++) {
+        \\        if (_binds(_u32[_extraBase + _u32[at] + j])) return true;
+        \\      }
+        \\    }
+        \\    return false;
+        \\  }
         \\  return {
         \\    untouched: () => _n === undefined && _comments === undefined,
         \\    program() {
@@ -891,6 +911,8 @@ fn writeDecode(w: *Writer) !void {
         .module = 1 << @bitOffsetOf(ModuleFlags, "uses_module"),
         .exports = 1 << @bitOffsetOf(ModuleFlags, "uses_exports"),
         .meta = 1 << @bitOffsetOf(ModuleFlags, "uses_import_meta"),
+        .binding = @backingInt(ast.NodeTag.binding_identifier),
+        .not_pattern = notPattern(),
     }));
 }
 
@@ -1125,19 +1147,13 @@ const specials = [_]Special{
     \\return { type: "Identifier", start, end, decorators: [], name: "this", optional: false,
     \\  typeAnnotation: @type_annotation };
     },
-    .{ .tag = "binding_identifier", .body =
-    \\const r = _isTs
-    \\  ? { type: "Identifier", start, end, name: @name, decorators: @decorators,
-    \\      typeAnnotation: @type_annotation, optional: @optional }
-    \\  : { type: "Identifier", start, end, name: @name };
-    \\if (dialect != null) dialect.bindings.add(r);
-    \\return r;
-    },
     .{ .tag = "dialect", .types = &.{}, .body =
     \\const shape = dialect.shapes[flags];
     \\if (shape.text) return @text;
-    \\const r = _shaped(shape, start, end, @children);
-    \\dialect.nodes.set(r, flags);
+    \\const children = @children;
+    \\markBindings($children, children);
+    \\const r = _shaped(shape, start, end, children);
+    \\if (shape.keyed) dialect.nodes.set(r, flags);
     \\return r;
     },
 };
@@ -1288,7 +1304,7 @@ fn fieldValue(comptime tag: []const u8, comptime T: type, comptime index: usize)
 fn fieldRaw(comptime T: type, comptime index: usize) []const u8 {
     const F = @typeInfo(T).@"struct".field_types[index];
     const at = rt.layout(T, index);
-    if (F == ast.NodeIndex or F == ast.String) return slotName(at.slot);
+    if (F == ast.NodeIndex or F == ast.String or F == ast.IndexRange) return slotName(at.slot);
     return "(" ++ flagBits(at.bit, rt.enumBitWidth(F)) ++ ")";
 }
 
@@ -1425,4 +1441,13 @@ fn quoted(comptime text: []const u8) []const u8 {
 
 pub fn eql(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
+}
+
+fn notPattern() []const u8 {
+    var out: []const u8 = "";
+    for ([_]ast.NodeTag{
+        .assignment_pattern, .binding_rest_element, .array_pattern, .object_pattern, .binding_property,
+    }) |tag| out = out ++ (if (out.len == 0) "" else " && ") ++
+        std.fmt.comptimePrint("tag !== {d}", .{@backingInt(tag)});
+    return out;
 }
