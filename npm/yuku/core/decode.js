@@ -882,10 +882,12 @@ function _decodeJSXMemberExpression(decoder, i, b, flags, start, end) { const { 
 function _decodeJSXSpreadAttribute(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1]; return { type: "JSXSpreadAttribute", start, end, argument: f1 !== NULL ? node(f1) : null }; }
 function _decodeJSXEmptyExpression(decoder, i, b, flags, start, end) { return { type: "JSXEmptyExpression", start, end }; }
 function _decodeJSXSpreadChild(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1]; return { type: "JSXSpreadChild", start, end, expression: f1 !== NULL ? node(f1) : null }; }
-function _decodeDialect(decoder, i, b, flags, start, end) { const { _u32, dialect, nodeArrHoles, str } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4]; const shape = dialect.shapes[flags];
+function _decodeDialect(decoder, i, b, flags, start, end) { const { _u32, dialect, markBindings, nodeArrHoles, str } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4]; const shape = dialect.shapes[flags];
 if (shape.text) return str(f3, f4);
-const r = _shaped(shape, start, end, nodeArrHoles(f1, f2));
-dialect.nodes.set(r, flags);
+const children = nodeArrHoles(f1, f2);
+markBindings(f1, children);
+const r = _shaped(shape, start, end, children);
+if (shape.keyed) dialect.nodes.set(r, flags);
 return r; }
 const KIND_DECODERS = [
   _decodeSequenceExpression,
@@ -1187,12 +1189,7 @@ const s = r.indexOf("_") === -1 ? r : r.replace(/_/g, "");
 const v = (flags & 3) === 2 && s[1] !== "o" && s[1] !== "O" ? parseInt(s.slice(1), 8) : +s;
 return { type: "Literal", start, end, value: v, raw: r }; }
     case 42: { const f1 = _u32[b + 1], f2 = _u32[b + 2]; return _isTs ? { type: "Identifier", start, end, name: str(f1, f2), decorators: [], optional: false, typeAnnotation: null } : { type: "Identifier", start, end, name: str(f1, f2) }; }
-    case 44: { const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4], f5 = _u32[b + 5]; const r = _isTs
-  ? { type: "Identifier", start, end, name: str(f1, f2), decorators: nodeArr(f3, f4),
-      typeAnnotation: f5 !== NULL ? node(f5) : null, optional: !!(flags & 1) }
-  : { type: "Identifier", start, end, name: str(f1, f2) };
-if (dialect != null) dialect.bindings.add(r);
-return r; }
+    case 44: { const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4], f5 = _u32[b + 5]; return _isTs ? { type: "Identifier", start, end, name: str(f1, f2), decorators: nodeArr(f3, f4), typeAnnotation: f5 !== NULL ? node(f5) : null, optional: !!(flags & 1) } : { type: "Identifier", start, end, name: str(f1, f2) }; }
     case 45: { const f1 = _u32[b + 1], f2 = _u32[b + 2]; return _isTs ? { type: "Identifier", start, end, name: str(f1, f2), decorators: [], optional: false, typeAnnotation: null } : { type: "Identifier", start, end, name: str(f1, f2) }; }
     case 47: { const f1 = _u32[b + 1]; return _isTs ? { type: "ExpressionStatement", start, end, expression: f1 !== NULL ? node(f1) : null, directive: null } : { type: "ExpressionStatement", start, end, expression: f1 !== NULL ? node(f1) : null }; }
     case 48: { const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3]; return { type: "IfStatement", start, end, test: f1 !== NULL ? node(f1) : null, consequent: f2 !== NULL ? node(f2) : null, alternate: f3 !== NULL ? node(f3) : null }; }
@@ -1263,7 +1260,7 @@ return { type: "JSXText", start, end, value: f1 === f3 ? raw : str(f1, f2), raw 
     _count = _n.length;
   }
   const nodeOf = encoded === undefined ? nodeAt : (i) => _n[i] ?? null;
-  const _decoder = { _isTs, _src, _u32, dialect, fnParams, node, nodeArr, nodeArrHoles, str };
+  const _decoder = { _isTs, _src, _u32, dialect, fnParams, markBindings, node, nodeArr, nodeArrHoles, str };
   const _nw = encoded === undefined ? _u32 : encoded.nodes;
   const _nb = encoded === undefined ? _nodesOff >> 2 : 0;
   const _ew = encoded === undefined ? _u32 : encoded.extras;
@@ -1457,6 +1454,26 @@ return { type: "JSXText", start, end, value: f1 === f3 ? raw : str(f1, f2), raw 
     });
   }
   let _program, _diagnostics, _comments, _tokens;
+  function markBindings(s, children) {
+    for (let j = 0; j < children.length; j++) {
+      if (_binds(_u32[_extraBase + s + j])) dialect.bindings.add(children[j]);
+    }
+  }
+  function _binds(x) {
+    if (x === NULL) return false;
+    const b = x * 12 + 9, tag = _u32[b] & 255, ops = CHILD_SLOTS[tag];
+    if (tag === 44) return true;
+    if (tag !== 69 && tag !== 70 && tag !== 71 && tag !== 72 && tag !== 73) return false;
+    for (let q = 0; q < ops.length; q += 2) {
+      const at = b + ops[q + 1];
+      if (ops[q] === 0 && _binds(_u32[at])) return true;
+      if (ops[q] === 0) continue;
+      for (let j = 0; j < _u32[at + 1]; j++) {
+        if (_binds(_u32[_extraBase + _u32[at] + j])) return true;
+      }
+    }
+    return false;
+  }
   return {
     untouched: () => _n === undefined && _comments === undefined,
     program() {

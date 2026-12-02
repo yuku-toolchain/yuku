@@ -1,3 +1,4 @@
+import { CHILD_KEYS } from "../ast/generated";
 import { addChildKeys } from "../ast/walk";
 import type { SourceLang } from "../types";
 import { decodeBase64 } from "./base64";
@@ -292,7 +293,14 @@ function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
 
 export interface Dialect {
   files: { extension: string; lang: SourceLang }[];
-  shapes: { type: string; fields: string[]; list: number; properties: object; text: boolean }[];
+  shapes: {
+    type: string;
+    fields: string[];
+    list: number;
+    properties: object;
+    text: boolean;
+    keyed: boolean;
+  }[];
   nodes: WeakMap<object, number>;
   bindings: WeakSet<object>;
   text: number;
@@ -307,6 +315,10 @@ function wasmDialect({ memory, dialect }: Exports): Dialect | null {
 
 function dialectOf(description: string): Dialect {
   const { files, shapes } = JSON.parse(description) as Dialect;
+  for (const shape of shapes) {
+    const shared = shapes.some((other) => other !== shape && other.type === shape.type);
+    shape.keyed = shared || shape.type in CHILD_KEYS;
+  }
   for (const { type, fields } of shapes) addChildKeys(type, fields);
   const text = shapes.findIndex((shape) => shape.text);
   return { files, shapes, nodes: new WeakMap(), bindings: new WeakSet(), text };
