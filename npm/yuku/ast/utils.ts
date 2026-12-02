@@ -7,6 +7,7 @@ import type {
   Node,
   NodeOfType,
   NodeType,
+  StandardNodeType,
   NullLiteral,
   NumericLiteral,
   ParenthesizedExpression,
@@ -43,7 +44,7 @@ const WRAPPERS: ReadonlySet<string> = new Set<Wrapper["type"]>([
   "TSTypeAssertion",
 ]);
 
-type ConcreteGuards = { [K in NodeType]: (node: MaybeNode) => node is NodeOfType<K> };
+type ConcreteGuards = { [K in StandardNodeType]: (node: MaybeNode) => node is NodeOfType<K> };
 
 type AliasGuards = { [K in AliasName]: (node: MaybeNode) => node is AliasMap[K] };
 

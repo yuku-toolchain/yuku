@@ -39,7 +39,9 @@ const choosers = .{
     .{
         "Identifier",
         "ctx === BINDING ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d)" ++
-            " : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d)",
+            " : ctx === LABEL ? _LabelIdentifier(n, ctx, d)" ++
+            " : _dialect !== null && _dialect.bindings.has(n) ? _BindingIdentifier(n, ctx, d)" ++
+            " : _IdentifierReference(n, ctx, d)",
     },
     .{ "Literal", "_literal(n)" },
     .{ "Property", "_ObjectProperty(n, ctx, d)" },
@@ -72,7 +74,9 @@ pub fn generate(w: *Writer) Writer.Error!void {
     , .{ .tags = tags.len }));
     try writeTables(w);
     try w.writeAll(runtime);
-    inline for (tags, 0..) |tag, index| try writeEncoder(w, tag, index);
+    inline for (tags, 0..) |tag, index| {
+        if (comptime !eql(tag, "dialect")) try writeEncoder(w, tag, index);
+    }
     try writeDispatch(w);
     try w.writeAll("export { encode };\n");
 }
@@ -125,11 +129,12 @@ const runtime = decoder.js(
     \\let _extras = new Int32Array(NODES_MIN), _extrasLen = 0, _last = 0;
     \\let _units = new Uint16Array(NODES_MIN * 8), _poolLen = 0;
     \\let _comments = new Int32Array(64 * COMMENT_WORDS), _commentsLen = 0;
-    \\let _objects = null, _ts = false, _deep = null, _done = null, _revisits = 0;
-    \\function encode(root, ts, keep) {
+    \\let _objects = null, _ts = false, _deep = null, _done = null, _revisits = 0, _dialect = null;
+    \\function encode(root, ts, keep, dialect) {
     \\  _count = 0; _extrasLen = 0; _poolLen = 0; _commentsLen = 0;
     \\  _objects = keep ? [] : null;
     \\  _ts = ts;
+    \\  _dialect = dialect ?? null;
     \\  try {
     \\    if (root === null || typeof root !== "object") _unknown(root);
     \\    _root(root);
@@ -146,7 +151,7 @@ const runtime = decoder.js(
     \\      objects: _objects,
     \\    };
     \\  } finally {
-    \\    _objects = null; _deep = null; _done = null;
+    \\    _objects = null; _deep = null; _done = null; _dialect = null;
     \\    if (_u32.length > RETAINED_MAX) _u32 = new Int32Array(NODES_MIN * WORDS);
     \\    if (_extras.length > RETAINED_MAX) _extras = new Int32Array(NODES_MIN);
     \\    if (_units.length > RETAINED_MAX) _units = new Uint16Array(NODES_MIN * 8);
@@ -233,7 +238,9 @@ const runtime = decoder.js(
     \\    const item = list[k];
     \\    if (item === null || typeof item !== "object") _wrong(n, key, item);
     \\    const index = _node(item, ctx, d + 1);
-    \\    if (mask !== null && mask[_u32[index * WORDS] & 255] === 0) _wrong(n, key, item);
+    \\    if (mask !== null && mask[_u32[index * WORDS] & 255] === 0 && _dialect === null) {
+    \\      _wrong(n, key, item);
+    \\    }
     \\    _extras[start + k] = index;
     \\  }
     \\  _last = len;
@@ -257,8 +264,8 @@ const runtime = decoder.js(
     \\  const len = _items(list, count, n, key), start = _reserve(len);
     \\  for (let k = 0; k < len; k++) {
     \\    const item = list[k];
-    \\    if (item === null || item === undefined || item.type !== type) _wrong(n, key, item);
-    \\    const index = write(item, ctx, d);
+    \\    const index = item != null && item.type === type
+    \\      ? write(item, ctx, d) : _foreign(n, key, item, d);
     \\    _extras[start + k] = index;
     \\  }
     \\  _last = len;
@@ -395,8 +402,54 @@ const runtime = decoder.js(
     \\function _unknown(n) {
     \\  throw new TypeError(`${_describe(n)} is not a node`);
     \\}
+    \\const DIALECT = #dialect;
+    \\function _kindOf(n) {
+    \\  if (_dialect === null) return -1;
+    \\  return _dialect.shapes.findIndex((s) => s.type === n.type && !s.text &&
+    \\    Object.keys(s.properties).every((key) => n[key] === s.properties[key]));
+    \\}
+    \\function _foreign(n, key, v, d) {
+    \\  if (_dialect === null || v === null || typeof v !== "object") return _wrong(n, key, v);
+    \\  return _node(v, ANY, d + 1);
+    \\}
+    \\function _dialectNode(n, kind, d) {
+    \\  const shape = _dialect.shapes[kind], fields = shape.fields, list = shape.list;
+    \\  const items = list < 0 ? null : n[fields[list]];
+    \\  const len = fields.length + (list < 0 ? 0 : _items(items, -1, n, fields[list]) - 1);
+    \\  const first = _reserve(len);
+    \\  for (let k = 0, j = first; k < fields.length; k++) {
+    \\    const count = k === list ? len - fields.length + 1 : 1;
+    \\    for (let q = 0; q < count; q++) {
+    \\      const index = _part(n, fields[k], k === list ? items[q] : n[fields[k]], d);
+    \\      _extras[j++] = index;
+    \\    }
+    \\  }
+    \\  const i = _writeDialect(kind, first, len, ""), b = i * WORDS, u = _u32;
+    \\#finish  return i;
+    \\}
+    \\function _part(n, key, v, d) {
+    \\  if (v === null || v === undefined) return -1;
+    \\  if (typeof v === "object") return _node(v, ANY, d + 1);
+    \\  if (typeof v !== "string" || _dialect.text < 0) return _wrong(n, key, v);
+    \\  return _writeDialect(_dialect.text, 0, 0, v);
+    \\}
+    \\function _writeDialect(kind, start, len, text) {
+    \\  const i = _count++, b = i * WORDS;
+    \\  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
+    \\  const u = _u32;
+    \\  u[b] = DIALECT | (kind << 16);
+    \\  u[b + #children] = start; u[b + #children + 1] = len;
+    \\  u[b + #text] = _poolLen; _pool(text); u[b + #text + 1] = _poolLen;
+    \\  u[b + #PackedNode.span_start] = 0; u[b + #PackedNode.span_end] = 0;
+    \\  return i;
+    \\}
     \\
-, .{});
+, .{
+    .finish = finish,
+    .dialect = @backingInt(ast.NodeTag.dialect),
+    .children = rt.layout(ast.Dialect, 1).slot + decoder.slots_word,
+    .text = rt.layout(ast.Dialect, 2).slot + decoder.slots_word,
+});
 
 const finish = decoder.js(
     \\  const start = n.start, end = n.end;
@@ -572,12 +625,12 @@ fn childStatements(
         else
             "typeof " ++ v ++ " === \"object\" ? _node(" ++ v ++ ", " ++ role ++ ", d + 1)";
         const check = if (rule.open or only != null) "" else "\n  if (" ++ f ++ " >= 0 && " ++
-            maskOf(rule) ++ "[_u32[" ++ f ++ " * WORDS] & 255] === 0) _wrong(" ++ key ++ ", " ++
-            v ++ ");";
+            maskOf(rule) ++ "[_u32[" ++ f ++ " * WORDS] & 255] === 0 && _dialect === null)" ++
+            " _wrong(" ++ key ++ ", " ++ v ++ ");";
         return std.fmt.comptimePrint(
             \\  const {[v]s} = {[source]s};
             \\  const {[f]s} = {[v]s} == null ? {[absent]s}
-            \\    : {[present]s} : _wrong({[key]s}, {[v]s});{[check]s}
+            \\    : {[present]s} : _foreign({[key]s}, {[v]s}, d);{[check]s}
             \\
         , .{
             .v = v,
@@ -651,7 +704,10 @@ fn writeDispatch(w: *Writer) !void {
     }
 
     try w.writeAll("function _node(n, ctx, d) {\n" ++
-        "  if (d === RECURSION_MAX) return _spill(n, ctx);\n  switch (n.type) {\n");
+        "  if (d === RECURSION_MAX) return _spill(n, ctx);\n" ++
+        "  if (_dialect !== null && _dialect.nodes.has(n)) {\n" ++
+        "    return _dialectNode(n, _dialect.nodes.get(n), d);\n  }\n" ++
+        "  switch (n.type) {\n");
     inline for (comptime decoder.estreeTypes(&decoder.inline_kinds ++ tags)) |estree_type| {
         const kinds = comptime tagsOf(estree_type);
         const call = comptime if (kinds.len != 1)
@@ -660,7 +716,8 @@ fn writeDispatch(w: *Writer) !void {
             "_" ++ pascalName(kinds[0]) ++ "(n, ctx, d)";
         try w.writeAll("    case \"" ++ estree_type ++ "\": return " ++ call ++ ";\n");
     }
-    try w.writeAll("  }\n  return _unknown(n);\n}\n");
+    try w.writeAll("  }\n  const kind = _kindOf(n);\n" ++
+        "  return kind < 0 ? _unknown(n) : _dialectNode(n, kind, d);\n}\n");
 }
 
 fn chooserOf(comptime estree_type: []const u8) []const u8 {

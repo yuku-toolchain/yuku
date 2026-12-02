@@ -2,7 +2,7 @@ import type { ParseOptions } from "../file/source-file";
 import type { SourceLang, SourceType } from "../types";
 import { addons } from "#native";
 import shipped from "#wasm";
-import { Core } from "./core";
+import { Core, type Dialect } from "./core";
 
 const LANGS: Record<string, number> = { js: 0, ts: 1, jsx: 2, tsx: 3, dts: 4 };
 const SOURCE_TYPES: Record<string, number> = { script: 0, module: 1, commonjs: 2 };
@@ -11,6 +11,7 @@ const PRESERVE_PARENS = 1 << 5;
 const SEMANTIC_ERRORS = 1 << 6;
 const ATTACH_COMMENTS = 1 << 7;
 const TOKENS = 1 << 8;
+const DIALECT = 1 << 10;
 
 export const shippedCore: Core = new Core({ wasm: shipped, addons });
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -29,13 +30,16 @@ export function sourceText(source: string | Uint8Array): { text: string; malform
   }
 }
 
-export function parseFlags(options: ParseOptions): {
-  lang: SourceLang;
-  sourceType: SourceType;
-  flags: number;
-} {
+export function parseFlags(
+  options: ParseOptions,
+  dialect: Dialect | null,
+): { lang: SourceLang; sourceType: SourceType; flags: number; dialect: Dialect | null } {
   const path = options.path ?? "";
-  const lang = options.lang ?? langFromPath(path);
+  const file =
+    dialect === null || options.lang !== undefined
+      ? undefined
+      : dialect.files.find(({ extension }) => path === "" || path.endsWith(extension));
+  const lang = options.lang ?? file?.lang ?? langFromPath(path);
   if (LANGS[lang] === undefined) {
     throw new TypeError('`lang` must be "js", "jsx", "ts", "tsx", or "dts"');
   }
@@ -48,7 +52,8 @@ export function parseFlags(options: ParseOptions): {
   if (options.semanticErrors === true) flags |= SEMANTIC_ERRORS;
   if (options.attachComments === true) flags |= ATTACH_COMMENTS;
   if (options.tokens === true) flags |= TOKENS;
-  return { lang, sourceType, flags };
+  if (file !== undefined) flags |= DIALECT;
+  return { lang, sourceType, flags, dialect: file === undefined ? null : dialect };
 }
 
 export function treeFlags(lang: SourceLang, sourceType: SourceType): number {

@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const entries = @import("entries.zig");
 const transfer = @import("transfer/root.zig");
+const dialect = @import("parser").dialect;
 
 const Allocator = std.mem.Allocator;
 const Arena = std.heap.ArenaAllocator;
@@ -50,6 +51,7 @@ const Api = struct {
         ?*Value,
         ?*usize,
     ) callconv(.c) Status,
+    napi_create_string_utf8: *const fn (Env, [*]const u8, usize, *Value) callconv(.c) Status,
 };
 
 const pool = struct {
@@ -142,6 +144,12 @@ export fn napi_register_module_v1(env: Env, exports: Value) ?Value {
         const run = callback(@field(entries, name));
         if (api.napi_create_function(env, name, name.len, run, null, &function) != .ok) return null;
         if (api.napi_set_named_property(env, exports, name, function) != .ok) return null;
+    }
+    if (dialect.bound) {
+        const text = dialect.description;
+        var value: Value = undefined;
+        if (api.napi_create_string_utf8(env, text.ptr, text.len, &value) != .ok) return null;
+        if (api.napi_set_named_property(env, exports, "dialect", value) != .ok) return null;
     }
     return exports;
 }

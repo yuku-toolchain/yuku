@@ -5,6 +5,7 @@ const Error = @import("../../parser.zig").Error;
 
 const expressions = @import("../expressions.zig");
 const ts = @import("../ts/types.zig");
+const dialect = @import("../../dialect.zig");
 
 const ElementContext = enum { top_level, child, attribute };
 
@@ -14,7 +15,7 @@ pub fn parseJsxExpression(parser: *Parser) Error!?ast.NodeIndex {
     return parseJsxElement(parser, .top_level);
 }
 
-fn parseJsxElement(parser: *Parser, comptime context: ElementContext) Error!?ast.NodeIndex {
+pub fn parseJsxElement(parser: *Parser, comptime context: ElementContext) Error!?ast.NodeIndex {
     try parser.descend();
     defer parser.ascend();
     const start = parser.current_token.span.start;
@@ -30,7 +31,7 @@ fn parseJsxElement(parser: *Parser, comptime context: ElementContext) Error!?ast
     var children: ast.IndexRange = .empty;
     var closing: ast.NodeIndex = .null;
     if (!opening_data.self_closing) {
-        children = try parseJsxChildren(parser, parser.tree.span(opening).end) orelse return null;
+        children = try parseJsxChildren(parser, opening) orelse return null;
         closing = try parseJsxClosingElement(parser, opening_data.name, context) orelse
             return null;
     }
@@ -54,7 +55,7 @@ fn parseJsxFragment(parser: *Parser, comptime context: ElementContext) Error!?as
         .{ .jsx_opening_fragment = .{} },
         .{ .start = start, .end = opening_end },
     );
-    const children = try parseJsxChildren(parser, opening_end) orelse return null;
+    const children = try parseJsxChildren(parser, opening) orelse return null;
 
     const closing_start = parser.current_token.span.start;
     parser.lexer.setMode(.jsx_tag);
@@ -191,19 +192,37 @@ fn jsxNamesMatch(tree: *const ast.Tree, opening: ast.NodeIndex, closing: ast.Nod
                 a = member.object;
                 b = other.object;
             },
+            .jsx_expression_container => |container| {
+                const span = tree.span(container.expression);
+                const other = tree.span(y.jsx_expression_container.expression);
+                return std.mem.eql(
+                    u8,
+                    tree.source[span.start..span.end],
+                    tree.source[other.start..other.end],
+                );
+            },
             else => unreachable,
         }
     }
 }
 
 // https://react.github.io/jsx/#prod-JSXChildren
-fn parseJsxChildren(parser: *Parser, opening_end: u32) Error!?ast.IndexRange {
+fn parseJsxChildren(parser: *Parser, opening: ast.NodeIndex) Error!?ast.IndexRange {
     const children = parser.list();
     defer children.deinit();
 
     parser.lexer.setMode(.normal);
-    var scan_from = opening_end;
+    var scan_from = parser.tree.span(opening).end;
     while (true) {
+        if (comptime dialect.has(.jsx_child)) {
+            if (try dialect.at(.jsx_child, parser, .{ scan_from, opening })) |claimed| {
+                const child = claimed orelse return null;
+                std.debug.assert(parser.tree.span(child).start == scan_from);
+                scan_from = parser.tree.span(child).end;
+                try children.append(child);
+                continue;
+            }
+        }
         const text = parser.lexer.reScanJsxText(scan_from);
         if (text.len() > 0) try children.append(try parser.tree.addNode(.{ .jsx_text = .{
             .value = try parser.jsxValue(text.span.start, text.span.end),
@@ -239,7 +258,7 @@ fn parseJsxChildren(parser: *Parser, opening_end: u32) Error!?ast.IndexRange {
     return try children.finish();
 }
 
-fn parseJsxBraces(
+pub fn parseJsxBraces(
     parser: *Parser,
     comptime place: enum { child, attribute, attribute_value },
 ) Error!?ast.NodeIndex {
@@ -297,7 +316,12 @@ fn parseJsxAttributes(parser: *Parser) Error!?ast.IndexRange {
 
 // https://react.github.io/jsx/#prod-JSXAttribute
 fn parseJsxAttribute(parser: *Parser) Error!?ast.NodeIndex {
-    if (parser.at(.left_brace)) return parseJsxBraces(parser, .attribute);
+    if (parser.at(.left_brace)) {
+        if (comptime dialect.has(.jsx_attribute)) {
+            if (try dialect.at(.jsx_attribute, parser, .{})) |attribute| return attribute;
+        }
+        return parseJsxBraces(parser, .attribute);
+    }
 
     const name = try parseJsxName(parser, .attribute) orelse return null;
     const value: ast.NodeIndex = if (try parser.eat(.assign) orelse return null)
@@ -346,6 +370,9 @@ fn parseJsxName(
     parser: *Parser,
     comptime owner: enum { element, attribute },
 ) Error!?ast.NodeIndex {
+    if (comptime owner == .element and dialect.has(.jsx_element_name)) {
+        if (try dialect.at(.jsx_element_name, parser, .{})) |name| return name;
+    }
     const start = parser.current_token.span.start;
     var name = try parseJsxIdentifier(
         parser,

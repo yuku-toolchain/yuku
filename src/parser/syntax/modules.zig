@@ -11,6 +11,7 @@ const functions = @import("functions.zig");
 const class = @import("class.zig");
 const variables = @import("variables.zig");
 const ts = @import("ts/statements.zig");
+const dialect = @import("../dialect.zig");
 
 // `start_from_param` lets `export public import x =` span from the legacy modifier
 pub fn parseImportDeclaration(parser: *Parser, start_from_param: ?u32) Error!?ast.NodeIndex {
@@ -339,7 +340,17 @@ fn parseExportDefaultDeclaration(parser: *Parser, start: u32) Error!?ast.NodeInd
 
         const options: class.ParseClassOptions = .{ .is_default_export = true };
         if (tag == .class) break :blk class.parseClass(parser, options, null);
-        if (tag == .at) break :blk class.parseDecoratedClass(parser, options);
+        if (tag == .at) {
+            if (comptime dialect.has(.expression)) {
+                if (try dialect.at(.expression, parser, .{})) |claimed| {
+                    is_expression = true;
+                    const first = claimed orelse return null;
+                    const precedence = ast.Precedence.Assignment;
+                    break :blk expressions.parseExpressionFrom(parser, first, precedence, .{});
+                }
+            }
+            break :blk class.parseDecoratedClass(parser, options);
+        }
 
         if (parser.tree.isTs()) {
             if (tag == .abstract and class.isAbstractClassNext(parser)) {
@@ -625,6 +636,9 @@ fn parseModuleExportName(parser: *Parser) Error!?ast.NodeIndex {
 
 fn parseModuleSpecifier(parser: *Parser) Error!?ast.NodeIndex {
     if (!parser.at(.string_literal)) {
+        if (comptime dialect.has(.module_specifier)) {
+            if (try dialect.at(.module_specifier, parser, .{})) |specifier| return specifier;
+        }
         return parser.failExpected("Expected a module specifier", .{
             .help = "Write the module specifier as a string, such as './file.js'",
         });

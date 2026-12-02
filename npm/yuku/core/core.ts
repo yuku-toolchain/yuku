@@ -1,3 +1,5 @@
+import { addChildKeys } from "../ast/walk";
+import type { SourceLang } from "../types";
 import { decodeBase64 } from "./base64";
 import type { Encoded } from "./encode";
 
@@ -57,6 +59,7 @@ interface Backend {
     flags: number,
     options: number,
   ): ArrayBuffer;
+  readonly dialect: Dialect | null;
 }
 
 type Entry = "parse" | "analyze" | "printSource";
@@ -70,6 +73,7 @@ interface Addon {
   printSource(source: string, flags: number, options: number): ArrayBuffer;
   printTree(...args: [...Tree, source: string, flags: number, options: number]): ArrayBuffer;
   analyzeTree(...args: [...Tree, flags: number]): ArrayBuffer;
+  dialect?: string;
 }
 
 interface Exports {
@@ -81,6 +85,7 @@ interface Exports {
   printSource(pointer: number, len: number, flags: number, options: number): number;
   printTree(block: number, flags: number, options: number): number;
   analyzeTree(block: number, flags: number): number;
+  dialect(): number;
 }
 
 interface Instance extends Backend {
@@ -118,6 +123,7 @@ const MEMORY_IDLE_MS = 10_000;
 
 const globals = globalThis as Globals;
 const encoder = new TextEncoder();
+const utf8 = new TextDecoder();
 const instances = new WeakMap<WebAssembly.Module, Instance>();
 const NodeBuffer = globals.process?.versions?.node === undefined ? undefined : globals.Buffer;
 
@@ -148,6 +154,7 @@ function nativeBackend(addons: CoreOptions["addons"]): Backend | null {
       entry === "printTree"
         ? printTree(nodes, extras, comments, pool, source, flags, options)
         : analyzeTree(nodes, extras, comments, pool, flags),
+    dialect: native.dialect === undefined ? null : dialectOf(native.dialect),
   };
 }
 
@@ -184,9 +191,10 @@ function wasmBackend(module: WebAssembly.Module): Backend {
 }
 
 function createInstance(module: WebAssembly.Module): Instance {
+  const exports = instantiate(module);
   const instance: Instance = {
     module,
-    exports: instantiate(module),
+    exports,
     grownAt: 0,
     run(entry, source, flags, options) {
       const capacity = source.length * BYTES_PER_UNIT || 1;
@@ -220,6 +228,7 @@ function createInstance(module: WebAssembly.Module): Instance {
         return exports[entry](pointer, flags | ENCODING, options);
       });
     },
+    dialect: wasmDialect(exports),
   };
   return instance;
 }
@@ -279,4 +288,26 @@ function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
   if (typed.fromBase64 !== undefined) return typed.fromBase64(base64);
   if (NodeBuffer !== undefined) return NodeBuffer.from(base64, "base64");
   return decodeBase64(base64);
+}
+
+export interface Dialect {
+  files: { extension: string; lang: SourceLang }[];
+  shapes: { type: string; fields: string[]; list: number; properties: object; text: boolean }[];
+  nodes: WeakMap<object, number>;
+  bindings: WeakSet<object>;
+  text: number;
+}
+
+function wasmDialect({ memory, dialect }: Exports): Dialect | null {
+  const at = dialect();
+  if (at === 0) return null;
+  const size = new DataView(memory.buffer).getUint32(at, true);
+  return dialectOf(utf8.decode(new Uint8Array(memory.buffer, at + 4, size)));
+}
+
+function dialectOf(description: string): Dialect {
+  const { files, shapes } = JSON.parse(description) as Dialect;
+  for (const { type, fields } of shapes) addChildKeys(type, fields);
+  const text = shapes.findIndex((shape) => shape.text);
+  return { files, shapes, nodes: new WeakMap(), bindings: new WeakSet(), text };
 }

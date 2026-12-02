@@ -2104,6 +2104,15 @@ pub const JSXSpreadChild = struct {
     expression: NodeIndex,
 };
 
+/// A node of the dialect compiled in, see https://yuku.fyi/parser/dialect/.
+pub const Dialect = struct {
+    kind: @import("dialect.zig").Kind,
+    /// In the order of its shape's fields, `.null` for an absent one.
+    children: IndexRange,
+    /// The text of a text node.
+    text: String = .empty,
+};
+
 pub const NodeData = union(enum) {
     sequence_expression: SequenceExpression,
     parenthesized_expression: ParenthesizedExpression,
@@ -2279,6 +2288,8 @@ pub const NodeData = union(enum) {
     jsx_text: JSXText,
     jsx_spread_child: JSXSpreadChild,
 
+    dialect: Dialect,
+
     /// Whether the node is an expression, counting only expression forms of `function` and `class`.
     pub fn isExpression(self: NodeData) bool {
         return switch (self) {
@@ -2435,6 +2446,7 @@ pub const NodeData = union(enum) {
             .while_statement,
             .do_while_statement,
             => true,
+            .dialect => |node| @import("dialect.zig").shape(node.kind).iteration,
             else => false,
         };
     }

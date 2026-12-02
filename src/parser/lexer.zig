@@ -1044,7 +1044,7 @@ pub const Lexer = struct {
         self.cursor = pos;
     }
 
-    inline fn recordComment(
+    pub inline fn recordComment(
         self: *Lexer,
         kind: ast.Comment.Type,
         start: u32,

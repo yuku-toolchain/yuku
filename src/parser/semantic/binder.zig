@@ -3,6 +3,7 @@ const ast = @import("../ast.zig");
 const static_semantics = @import("spec").static_semantics;
 const sc = @import("scope.zig");
 const lexical = @import("../lexical.zig");
+const dialect = @import("../dialect.zig");
 
 const Allocator = std.mem.Allocator;
 const String = ast.String;
@@ -862,6 +863,7 @@ pub const SymbolTracker = struct {
         .ts_type_parameter,
         .ts_mapped_type,
         .ts_index_signature,
+        .dialect,
     });
 
     pub fn init(tree: *ast.Tree, mode: Mode) Allocator.Error!SymbolTracker {
@@ -1062,6 +1064,16 @@ pub const SymbolTracker = struct {
                 const ambient = self.pending.flags.ambient or self.ambient;
                 self.pending = .of(.type_parameter, ambient, target);
                 self.export_state = .none;
+            },
+
+            .dialect => {
+                const shape = dialect.shape(data.dialect.kind);
+                if (shape.lexical_bindings) {
+                    self.pending = .of(.block_scoped_var, self.ambient, scope.current);
+                    self.pending.excludes = self.pending.excludes.merge(self.excluded_imports);
+                } else if (shape.catch_bindings) {
+                    self.pending = .of(.catch_var, self.ambient, scope.current);
+                }
             },
 
             else => {},
@@ -1838,8 +1850,19 @@ fn isInStatementList(tree: *const ast.Tree, parent: NodeIndex) bool {
 /// Whether a catch scope's parameter is a plain identifier, whose name a var may share (B.3.4).
 /// https://tc39.es/ecma262/#sec-variablestatements-in-catch-blocks
 pub fn isSimpleCatch(tree: *const ast.Tree, scope: sc.Scope) bool {
-    const param = tree.data(scope.node).catch_clause.param;
-    return param != .null and tree.data(param) == .binding_identifier;
+    switch (tree.data(scope.node)) {
+        .catch_clause => |clause| {
+            return clause.param != .null and tree.data(clause.param) == .binding_identifier;
+        },
+        .dialect => |node| for (tree.extra(node.children)) |child| {
+            if (child == .null) continue;
+            switch (tree.data(child)) {
+                .array_pattern, .object_pattern, .assignment_pattern => return false,
+                else => {},
+            }
+        } else return true,
+        else => unreachable,
+    }
 }
 
 /// Whether a declaration module without export statements exports all but its imports.

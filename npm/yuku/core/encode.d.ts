@@ -1,4 +1,5 @@
 import type { Node } from "../types";
+import type { Dialect } from "./core";
 
 export interface Encoded {
   nodes: Int32Array;
@@ -8,4 +9,9 @@ export interface Encoded {
   objects: (Node | undefined)[] | null;
 }
 
-export declare function encode(root: Node, ts: boolean, keep: boolean): Encoded;
+export declare function encode(
+  root: Node,
+  ts: boolean,
+  keep: boolean,
+  dialect?: Dialect | null,
+): Encoded;

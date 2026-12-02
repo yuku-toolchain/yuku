@@ -28,7 +28,7 @@ The [JavaScript guide](/javascript/) documents it.
 
 ## [Zig]($section.id('zig'))
 
-These pages document it: the [parser](/parser/), the [AST](/parser/ast/), [semantic analysis](/parser/semantic/), [traversal](/parser/traverse/), and [codegen](/parser/codegen/).
+These pages document it: the [parser](/parser/), the [AST](/parser/ast/), [semantic analysis](/parser/semantic/), [traversal](/parser/traverse/), and [codegen](/parser/codegen/). To add syntax of your own, see [Dialects](/parser/dialect/).
 
 ## [Performance]($section.id('performance'))
 

@@ -27,6 +27,8 @@ pub const Options = struct {
     /// Whether to keep every consumed token in `Tree.tokens`.
     tokens: bool = false,
     max_depth: u32 = 256,
+    /// Whether the dialect compiled in reads the source too.
+    dialect: bool = false,
 };
 
 pub const Context = packed struct {
@@ -462,7 +464,7 @@ pub const Parser = struct {
         buffer: *std.ArrayList(ast.NodeIndex),
         start: usize,
 
-        pub inline fn append(self: List, node: ast.NodeIndex) Error!void {
+        pub inline fn append(self: List, node: ast.NodeIndex) std.mem.Allocator.Error!void {
             if (self.buffer.items.len < self.buffer.capacity) {
                 self.buffer.appendAssumeCapacity(node);
             } else {
@@ -470,7 +472,7 @@ pub const Parser = struct {
             }
         }
 
-        noinline fn grow(self: List, node: ast.NodeIndex) Error!void {
+        noinline fn grow(self: List, node: ast.NodeIndex) std.mem.Allocator.Error!void {
             @branchHint(.cold);
             try self.buffer.append(self.parser.allocator(), node);
         }
