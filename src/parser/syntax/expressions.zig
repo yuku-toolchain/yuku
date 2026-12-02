@@ -42,24 +42,26 @@ pub inline fn parseSpreadOrAssignment(parser: *Parser) Error!?ast.NodeIndex {
     return parseAssignment(parser);
 }
 
-pub fn parseExpression(
+pub inline fn parseExpression(
     parser: *Parser,
+    min_precedence: u8,
+    options: ParseExpressionOptions,
+) Error!?ast.NodeIndex {
+    return parseExpressionFrom(parser, {}, min_precedence, options);
+}
+
+pub fn parseExpressionFrom(
+    parser: *Parser,
+    first: anytype,
     min_precedence: u8,
     options: ParseExpressionOptions,
 ) Error!?ast.NodeIndex {
     try parser.descend();
     defer parser.ascend();
-    const first = try parsePrefix(parser, min_precedence, options) orelse return null;
-    return parseExpressionFrom(parser, first, min_precedence, options);
-}
-
-pub inline fn parseExpressionFrom(
-    parser: *Parser,
-    first: ast.NodeIndex,
-    min_precedence: u8,
-    options: ParseExpressionOptions,
-) Error!?ast.NodeIndex {
-    var left = first;
+    var left = if (@TypeOf(first) == void)
+        try parsePrefix(parser, min_precedence, options) orelse return null
+    else
+        first;
     const is_ts = parser.tree.isTs();
 
     while (true) {

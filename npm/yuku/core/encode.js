@@ -139,7 +139,7 @@ function _list(list, ctx, count, mask, n, key, d) {
     const item = list[k];
     if (item === null || typeof item !== "object") _wrong(n, key, item);
     const index = _node(item, ctx, d + 1);
-    if (mask !== null && _dialect === null && mask[_u32[index * WORDS] & 255] === 0) {
+    if (mask !== null && mask[_u32[index * WORDS] & 255] === 0 && _dialect === null) {
       _wrong(n, key, item);
     }
     _extras[start + k] = index;
@@ -706,7 +706,7 @@ function _ChainExpression(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_18_19_150[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "expression", v0);
+  if (f0 >= 0 && MASK_18_19_150[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "expression", v0);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -1776,7 +1776,7 @@ function _ImportSpecifier(n, ctx, d) {
   const v0 = n.imported;
   const f0 = v0 == null ? _missing(n, "imported")
     : typeof v0 === "object" ? _node(v0, NAME, d + 1) : _foreign(n, "imported", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_45_33[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "imported", v0);
+  if (f0 >= 0 && MASK_45_33[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "imported", v0);
   const v1 = n.local;
   const f1 = v1 == null ? _missing(n, "local")
     : (v1.type === "Identifier") ? _BindingIdentifier(v1, BINDING, d) : _foreign(n, "local", v1, d);
@@ -1829,7 +1829,7 @@ function _ImportAttribute(n, ctx, d) {
   const v0 = n.key;
   const f0 = v0 == null ? _missing(n, "key")
     : typeof v0 === "object" ? _node(v0, NAME, d + 1) : _foreign(n, "key", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_45_33[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "key", v0);
+  if (f0 >= 0 && MASK_45_33[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "key", v0);
   const v1 = n.value;
   const f1 = v1 == null ? _missing(n, "value")
     : (v1.type === "Literal") ? _StringLiteral(v1, ANY, d) : _foreign(n, "value", v1, d);
@@ -1850,7 +1850,7 @@ function _ExportNamedDeclaration(n, ctx, d) {
   const v0 = n.declaration;
   const f0 = v0 == null ? -1
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "declaration", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_3_27_66_134_135_139_142_144_154_76[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "declaration", v0);
+  if (f0 >= 0 && MASK_3_27_66_134_135_139_142_144_154_76[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "declaration", v0);
   const f1 = _listOf(n.specifiers, "ExportSpecifier", _ExportSpecifier, n.source == null ? ANY : NAME, -1, n, "specifiers", d), l1 = _last;
   const v2 = n.source;
   const f2 = v2 == null ? -1
@@ -1891,7 +1891,7 @@ function _ExportAllDeclaration(n, ctx, d) {
   const v0 = n.exported;
   const f0 = v0 == null ? -1
     : typeof v0 === "object" ? _node(v0, NAME, d + 1) : _foreign(n, "exported", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_45_33[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "exported", v0);
+  if (f0 >= 0 && MASK_45_33[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "exported", v0);
   const v1 = n.source;
   const f1 = v1 == null ? _missing(n, "source")
     : (v1.type === "Literal") ? _StringLiteral(v1, ANY, d) : _foreign(n, "source", v1, d);
@@ -1914,11 +1914,11 @@ function _ExportSpecifier(n, ctx, d) {
   const v0 = n.local;
   const f0 = v0 == null ? _missing(n, "local")
     : typeof v0 === "object" ? _node(v0, ctx, d + 1) : _foreign(n, "local", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_42_45_33[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "local", v0);
+  if (f0 >= 0 && MASK_42_45_33[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "local", v0);
   const v1 = n.exported;
   const f1 = v1 == null ? _missing(n, "exported")
     : typeof v1 === "object" ? _node(v1, NAME, d + 1) : _foreign(n, "exported", v1, d);
-  if (f1 >= 0 && _dialect === null && MASK_45_33[_u32[f1 * WORDS] & 255] === 0) _wrong(n, "exported", v1);
+  if (f1 >= 0 && MASK_45_33[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "exported", v1);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -2120,7 +2120,7 @@ function _TSTypeReference(n, ctx, d) {
   const v0 = n.typeName;
   const f0 = v0 == null ? _missing(n, "typeName")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeName", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_42_101_38[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "typeName", v0);
+  if (f0 >= 0 && MASK_42_101_38[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "typeName", v0);
   const v1 = n.typeArguments;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
@@ -2187,7 +2187,7 @@ function _TSImportType(n, ctx, d) {
   const v2 = n.qualifier;
   const f2 = v2 == null ? -1
     : typeof v2 === "object" ? _node(v2, NAME, d + 1) : _foreign(n, "qualifier", v2, d);
-  if (f2 >= 0 && _dialect === null && MASK_45_101[_u32[f2 * WORDS] & 255] === 0) _wrong(n, "qualifier", v2);
+  if (f2 >= 0 && MASK_45_101[_u32[f2 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "qualifier", v2);
   const v3 = n.typeArguments;
   const f3 = v3 == null ? -1
     : (v3.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v3, ANY, d) : _foreign(n, "typeArguments", v3, d);
@@ -2588,7 +2588,7 @@ function _TSTypePredicate(n, ctx, d) {
   const v0 = n.parameterName;
   const f0 = v0 == null ? _missing(n, "parameterName")
     : typeof v0 === "object" ? _node(v0, NAME, d + 1) : _foreign(n, "parameterName", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_45_99[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "parameterName", v0);
+  if (f0 >= 0 && MASK_45_99[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "parameterName", v0);
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v1, ANY, d) : _foreign(n, "typeAnnotation", v1, d);
@@ -2897,7 +2897,7 @@ function _TSEnumMember(n, ctx, d) {
   const v0 = n.id;
   const f0 = v0 == null ? _missing(n, "id")
     : typeof v0 === "object" ? _node(v0, NAME, d + 1) : _foreign(n, "id", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_45_33_40[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "id", v0);
+  if (f0 >= 0 && MASK_45_33_40[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "id", v0);
   const v1 = n.initializer;
   const f1 = v1 == null ? -1
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "initializer", v1, d);
@@ -2918,7 +2918,7 @@ function _TSModuleDeclaration(n, ctx, d) {
   const v0 = n.id;
   const f0 = v0 == null ? _missing(n, "id")
     : typeof v0 === "object" ? _node(v0, BINDING, d + 1) : _foreign(n, "id", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_44_33_101[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "id", v0);
+  if (f0 >= 0 && MASK_44_33_101[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "id", v0);
   const v1 = n.body;
   const f1 = v1 == null ? -1
     : (v1.type === "TSModuleBlock") ? _TSModuleBlock(v1, ANY, d) : _foreign(n, "body", v1, d);
@@ -2974,7 +2974,7 @@ function _TSParameterProperty(n, ctx, d) {
   const v1 = n.parameter;
   const f1 = v1 == null ? _missing(n, "parameter")
     : typeof v1 === "object" ? _node(v1, BINDING, d + 1) : _foreign(n, "parameter", v1, d);
-  if (f1 >= 0 && _dialect === null && MASK_44_69[_u32[f1 * WORDS] & 255] === 0) _wrong(n, "parameter", v1);
+  if (f1 >= 0 && MASK_44_69[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "parameter", v1);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -3139,7 +3139,7 @@ function _TSImportEqualsDeclaration(n, ctx, d) {
   const v1 = n.moduleReference;
   const f1 = v1 == null ? _missing(n, "moduleReference")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "moduleReference", v1, d);
-  if (f1 >= 0 && _dialect === null && MASK_155_42_101[_u32[f1 * WORDS] & 255] === 0) _wrong(n, "moduleReference", v1);
+  if (f1 >= 0 && MASK_155_42_101[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "moduleReference", v1);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -3195,7 +3195,7 @@ function _JSXOpeningElement(n, ctx, d) {
   const v0 = n.name;
   const f0 = v0 == null ? _missing(n, "name")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "name", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_162_163_164[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "name", v0);
+  if (f0 >= 0 && MASK_162_163_164[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "name", v0);
   const v1 = n.typeArguments;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
@@ -3218,7 +3218,7 @@ function _JSXClosingElement(n, ctx, d) {
   const v0 = n.name;
   const f0 = v0 == null ? _missing(n, "name")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "name", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_162_163_164[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "name", v0);
+  if (f0 >= 0 && MASK_162_163_164[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "name", v0);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -3316,7 +3316,7 @@ function _JSXMemberExpression(n, ctx, d) {
   const v0 = n.object;
   const f0 = v0 == null ? _missing(n, "object")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "object", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_162_164[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "object", v0);
+  if (f0 >= 0 && MASK_162_164[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "object", v0);
   const v1 = n.property;
   const f1 = v1 == null ? _missing(n, "property")
     : (v1.type === "JSXIdentifier") ? _JSXIdentifier(v1, ANY, d) : _foreign(n, "property", v1, d);
@@ -3337,11 +3337,11 @@ function _JSXAttribute(n, ctx, d) {
   const v0 = n.name;
   const f0 = v0 == null ? _missing(n, "name")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "name", v0, d);
-  if (f0 >= 0 && _dialect === null && MASK_162_163[_u32[f0 * WORDS] & 255] === 0) _wrong(n, "name", v0);
+  if (f0 >= 0 && MASK_162_163[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "name", v0);
   const v1 = n.value;
   const f1 = v1 == null ? -1
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "value", v1, d);
-  if (f1 >= 0 && _dialect === null && MASK_33_167_156_159[_u32[f1 * WORDS] & 255] === 0) _wrong(n, "value", v1);
+  if (f1 >= 0 && MASK_33_167_156_159[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "value", v1);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -3456,10 +3456,11 @@ const MASK_162_163 = _mask([162, 163]);
 const MASK_33_167_156_159 = _mask([33, 167, 156, 159]);
 function _node(n, ctx, d) {
   if (d === RECURSION_MAX) return _spill(n, ctx);
-  const decoded = _dialect === null ? undefined : _dialect.nodes.get(n);
-  if (decoded !== undefined) return _dialectNode(n, decoded, d);
+  if (_dialect !== null && _dialect.nodes.has(n)) {
+    return _dialectNode(n, _dialect.nodes.get(n), d);
+  }
   switch (n.type) {
-    case "Identifier": return ctx === BINDING || _dialect?.bindings.has(n) ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d) : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d);
+    case "Identifier": return ctx === BINDING ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d) : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _dialect !== null && _dialect.bindings.has(n) ? _BindingIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d);
     case "MemberExpression": return _MemberExpression(n, ctx, d);
     case "CallExpression": return _CallExpression(n, ctx, d);
     case "Literal": return _literal(n);

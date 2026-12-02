@@ -38,9 +38,10 @@ const roles = .{
 const choosers = .{
     .{
         "Identifier",
-        "ctx === BINDING || _dialect?.bindings.has(n) ? _BindingIdentifier(n, ctx, d)" ++
-            " : ctx === NAME ? _IdentifierName(n, ctx, d)" ++
-            " : ctx === LABEL ? _LabelIdentifier(n, ctx, d) : _IdentifierReference(n, ctx, d)",
+        "ctx === BINDING ? _BindingIdentifier(n, ctx, d) : ctx === NAME ? _IdentifierName(n, ctx, d)" ++
+            " : ctx === LABEL ? _LabelIdentifier(n, ctx, d)" ++
+            " : _dialect !== null && _dialect.bindings.has(n) ? _BindingIdentifier(n, ctx, d)" ++
+            " : _IdentifierReference(n, ctx, d)",
     },
     .{ "Literal", "_literal(n)" },
     .{ "Property", "_ObjectProperty(n, ctx, d)" },
@@ -237,7 +238,7 @@ const runtime = decoder.js(
     \\    const item = list[k];
     \\    if (item === null || typeof item !== "object") _wrong(n, key, item);
     \\    const index = _node(item, ctx, d + 1);
-    \\    if (mask !== null && _dialect === null && mask[_u32[index * WORDS] & 255] === 0) {
+    \\    if (mask !== null && mask[_u32[index * WORDS] & 255] === 0 && _dialect === null) {
     \\      _wrong(n, key, item);
     \\    }
     \\    _extras[start + k] = index;
@@ -624,9 +625,8 @@ fn childStatements(
         else
             "typeof " ++ v ++ " === \"object\" ? _node(" ++ v ++ ", " ++ role ++ ", d + 1)";
         const check = if (rule.open or only != null) "" else "\n  if (" ++ f ++ " >= 0 && " ++
-            "_dialect === null && " ++
-            maskOf(rule) ++ "[_u32[" ++ f ++ " * WORDS] & 255] === 0) _wrong(" ++ key ++ ", " ++
-            v ++ ");";
+            maskOf(rule) ++ "[_u32[" ++ f ++ " * WORDS] & 255] === 0 && _dialect === null)" ++
+            " _wrong(" ++ key ++ ", " ++ v ++ ");";
         return std.fmt.comptimePrint(
             \\  const {[v]s} = {[source]s};
             \\  const {[f]s} = {[v]s} == null ? {[absent]s}
@@ -705,8 +705,8 @@ fn writeDispatch(w: *Writer) !void {
 
     try w.writeAll("function _node(n, ctx, d) {\n" ++
         "  if (d === RECURSION_MAX) return _spill(n, ctx);\n" ++
-        "  const decoded = _dialect === null ? undefined : _dialect.nodes.get(n);\n" ++
-        "  if (decoded !== undefined) return _dialectNode(n, decoded, d);\n" ++
+        "  if (_dialect !== null && _dialect.nodes.has(n)) {\n" ++
+        "    return _dialectNode(n, _dialect.nodes.get(n), d);\n  }\n" ++
         "  switch (n.type) {\n");
     inline for (comptime decoder.estreeTypes(&decoder.inline_kinds ++ tags)) |estree_type| {
         const kinds = comptime tagsOf(estree_type);
