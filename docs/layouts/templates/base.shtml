@@ -58,6 +58,7 @@
           <a href="$site.page('parser/semantic').link()" class="$page.link().eql($site.page('parser/semantic').link()).then('current', '')">Semantic</a>
           <a href="$site.page('parser/traverse').link()" class="$page.link().eql($site.page('parser/traverse').link()).then('current', '')">Traverse</a>
           <a href="$site.page('parser/codegen').link()" class="$page.link().eql($site.page('parser/codegen').link()).then('current', '')">Codegen</a>
+          <a href="$site.page('parser/dialect').link()" class="$page.link().eql($site.page('parser/dialect').link()).then('current', '')">Dialects</a>
         </nav>
       </ctx>
       <div id="content">

@@ -5,7 +5,7 @@
 .date = @date("2026-10-29T00:00:00"),
 .layout = "page.shtml",
 ---
-The semantic model resolves every name in a file, values and types alike, as the TypeScript checker does. From Zig, see [semantic analysis](/parser/semantic/).
+The semantic model resolves every name in a file, values and types alike, as the TypeScript checker does. It agrees with the TypeScript checker and typescript-eslint on nearly 22 million comparisons over 54,000 files, see [Testing](/testing/#semantic-analysis). From Zig, see [semantic analysis](/parser/semantic/).
 
 ```js
 const file = parse(source, { path: "app.ts", analyze: true });

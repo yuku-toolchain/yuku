@@ -5,7 +5,7 @@
 .date = @date("2026-06-23T00:00:00"),
 .layout = "page.shtml",
 ---
-Codegen prints a tree back to source, with optional minification and source maps. From JavaScript, see [`print`](/javascript/print/).
+Codegen prints a tree back to source, with optional minification and source maps. Across 54,000 files, every output parses again, keeps every comment, and prints the same again, see [Testing](/testing/#codegen). From JavaScript, see [`print`](/javascript/print/).
 
 ```zig
 var tree = try parser.parse(allocator, "const x: number = 1;", .{ .lang = .ts });

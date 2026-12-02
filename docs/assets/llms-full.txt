@@ -33,7 +33,7 @@ These pages document it: the [parser](https://yuku.fyi/parser/), the [AST](https
 
 ## Performance
 
-Measured on an Apple M3, with every tool doing the same work.
+Measured on an Apple M3, with every tool doing the same work. The speed costs no correctness, see [Testing](https://yuku.fyi/testing/).
 
 ### Parser
 
@@ -49,7 +49,7 @@ On npm, it parses faster than the alternatives, on small and large files.
 
 ### Analyzer
 
-Analyzing a whole codebase, resolving every reference and linking every import across files, Yuku is faster than typescript-eslint and the TypeScript API, and on a single large file too.
+Analyzing a whole codebase, resolving every reference and linking every import across files, Yuku is faster than typescript-eslint and the TypeScript API, and on a single large file too. Its answers agree with both on nearly 22 million comparisons, see [Testing](https://yuku.fyi/testing/#semantic-analysis).
 
 ![Analyzing Svelte (416 files) on npm · [benchmark](https://github.com/yuku-toolchain/ecmascript-analyzer-benchmark-js)](https://raw.githubusercontent.com/yuku-toolchain/ecmascript-analyzer-benchmark-js/refs/heads/main/charts/svelte.svg "npm benchmark comparing Yuku, TypeScript, and typescript-eslint analyzing Svelte")
 
@@ -94,7 +94,7 @@ print(file).code;
 
 Source: https://yuku.fyi/javascript/parse/
 
-`parse` reads JavaScript, TypeScript, or JSX, from a string or UTF-8 bytes, into a `SourceFile`. From Zig, see the [parser](https://yuku.fyi/parser/).
+`parse` reads JavaScript, TypeScript, or JSX, from a string or UTF-8 bytes, into a `SourceFile`. It passes all 57,000+ tests of the [conformance suite](https://yuku.fyi/testing/#parser), with an AST that matches Oxc's exactly. From Zig, see the [parser](https://yuku.fyi/parser/).
 
 ```js
 import { parse } from "yuku";
@@ -338,7 +338,7 @@ It also has `isIdentifierStart`, `isIdentifierChar`, `isKeyword`, `isReservedWor
 
 Source: https://yuku.fyi/javascript/semantic/
 
-The semantic model resolves every name in a file, values and types alike, as the TypeScript checker does. From Zig, see [semantic analysis](https://yuku.fyi/parser/semantic/).
+The semantic model resolves every name in a file, values and types alike, as the TypeScript checker does. It agrees with the TypeScript checker and typescript-eslint on nearly 22 million comparisons over 54,000 files, see [Testing](https://yuku.fyi/testing/#semantic-analysis). From Zig, see [semantic analysis](https://yuku.fyi/parser/semantic/).
 
 ```js
 const file = parse(source, { path: "app.ts", analyze: true });
@@ -529,7 +529,7 @@ By default, relative specifiers resolve as TypeScript resolves them, and package
 
 Source: https://yuku.fyi/javascript/print/
 
-`print` turns a file or any node back into code. From Zig, see [codegen](https://yuku.fyi/parser/codegen/).
+`print` turns a file or any node back into code. Across 54,000 files, every output parses again, keeps every comment, and prints the same again, see [Testing](https://yuku.fyi/testing/#codegen). From Zig, see [codegen](https://yuku.fyi/parser/codegen/).
 
 ```js
 import { print } from "yuku";
@@ -552,7 +552,7 @@ const { code, map, diagnostics } = print(file, { sourceMap: true });
 
 Source: https://yuku.fyi/parser/
 
-The parser reads JavaScript, TypeScript, and JSX into a [tree](https://yuku.fyi/parser/ast/). It recovers from errors, so a parse with diagnostics still returns everything it could read. From JavaScript, see [`parse`](https://yuku.fyi/javascript/parse/).
+The parser reads JavaScript, TypeScript, and JSX into a [tree](https://yuku.fyi/parser/ast/). It recovers from errors, so a parse with diagnostics still returns everything it could read. It passes all 57,000+ tests of the [conformance suite](https://yuku.fyi/testing/#parser), with an AST that matches Oxc's exactly. From JavaScript, see [`parse`](https://yuku.fyi/javascript/parse/).
 
 Yuku needs Zig 0.17.0 or later.
 
@@ -762,7 +762,7 @@ try lexical.decodeJSXEntities(gpa, raw, &out);
 
 Source: https://yuku.fyi/parser/semantic/
 
-Semantic analysis builds a model of a program's scopes, symbols, and references, with each reference resolved to the symbol it names, and reports the early errors that need scopes, such as redeclarations. From JavaScript, see [semantic analysis](https://yuku.fyi/javascript/semantic/).
+Semantic analysis builds a model of a program's scopes, symbols, and references, with each reference resolved to the symbol it names, and reports the early errors that need scopes, such as redeclarations. It agrees with the TypeScript checker and typescript-eslint on nearly 22 million comparisons over 54,000 files, see [Testing](https://yuku.fyi/testing/#semantic-analysis). From JavaScript, see [semantic analysis](https://yuku.fyi/javascript/semantic/).
 
 ```zig
 var tree = try parser.parse(allocator, source, .{});
@@ -1126,7 +1126,7 @@ pub fn exit(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast
 
 Source: https://yuku.fyi/parser/codegen/
 
-Codegen prints a tree back to source, with optional minification and source maps. From JavaScript, see [`print`](https://yuku.fyi/javascript/print/).
+Codegen prints a tree back to source, with optional minification and source maps. Across 54,000 files, every output parses again, keeps every comment, and prints the same again, see [Testing](https://yuku.fyi/testing/#codegen). From JavaScript, see [`print`](https://yuku.fyi/javascript/print/).
 
 ```zig
 var tree = try parser.parse(allocator, "const x: number = 1;", .{ .lang = .ts });
@@ -1224,11 +1224,31 @@ const yuku = b.dependency("yuku", .{ .@"codegen-source-maps" = false });
 
 Source: https://yuku.fyi/testing/
 
-Yuku is tested for spec conformance, exact AST shapes, codegen soundness, and behavior under memory pressure.
+Yuku is checked against the specs and against independent tools on tens of thousands of files: the parser against Test262 and Oxc's ASTs, the analyzer against the TypeScript checker and typescript-eslint, the printer against its own output and the Zig printer. Every suite runs on Linux, macOS, and Windows on every commit, and every one passes in full.
 
-## The parser test suite
+| Suite                                   | Checked against                       | Checked                | Result         |
+| --------------------------------------- | ------------------------------------- | ---------------------- | -------------- |
+| [Parser](#parser)                       | Test262, TypeScript, Babel, Oxc       | 57,538 tests           | All pass       |
+| [Semantic analysis](#semantic-analysis) | The TypeScript checker, scope-manager | 21,998,189 comparisons | All agree      |
+| [Codegen](#codegen)                     | Reparsing its output, the Zig printer | 684,345 checks         | All pass       |
+| [Source maps](#source-maps)             | The original source                   | 54,715 files           | All trace back |
+| [Fuzzing](#fuzzing)                     | Crashes and out-of-memory             | 3,000,000 inputs a run | No crash       |
 
-The parser runs against [parser-test-suite](https://github.com/yuku-toolchain/parser-test-suite), over 57,000 tests from [Test262](https://github.com/tc39/test262), the [TypeScript](https://github.com/microsoft/TypeScript) compiler, and [Babel](https://github.com/babel/babel), synced with upstream daily.
+The counts are from December 2026, and grow as the suite syncs with upstream.
+
+## The corpus
+
+[parser-test-suite](https://github.com/yuku-toolchain/parser-test-suite) collects the tests of [Test262](https://github.com/tc39/test262), the [TypeScript](https://github.com/microsoft/TypeScript) compiler, and [Babel](https://github.com/babel/babel), synced with upstream daily.
+
+| Language   | `pass` | `fail` | `semantic` |
+| ---------- | -----: | -----: | ---------: |
+| JavaScript | 38,977 |  5,267 |      4,200 |
+| TypeScript |  8,687 |        |        291 |
+| JSX        |     88 |     25 |          3 |
+
+Twelve real codebases, each pinned to a commit, add 6,953 files of production code: the TypeScript compiler, Node.js, Vue, Svelte, Preact, three.js, Zod, date-fns, Excalidraw, NestJS, webpack, and Vite. Analysis and codegen run over all 54,715 passing and codebase files.
+
+## Parser
 
 | Category   | Expectation                                                        |
 | ---------- | ------------------------------------------------------------------ |
@@ -1236,23 +1256,46 @@ The parser runs against [parser-test-suite](https://github.com/yuku-toolchain/pa
 | `fail`     | Produces a syntax error                                            |
 | `semantic` | Parses, then fails semantic analysis with an early error           |
 
-The snapshots come from an independent parser, [Oxc](https://oxc.rs), and must match down to every field, position, and comment. Passing files must also walk in source order and pass semantic analysis without a false positive. Yuku passes every test.
-
-The suite runs through the `yuku` package built from local source, so it checks the whole chain from the Zig parser to the JavaScript AST.
-
-## Codegen
-
-Every parseable file in the suite is printed under several option sets. Each output must parse again, plain output must reparse to the same AST, and printing must be a fixed point with no comment lost or duplicated. Printing a decoded tree, encoded back for the Zig printer, must agree byte for byte with printing the parsed tree, and every identifier in a source map must trace back to its original name and position.
+The snapshots come from an independent parser, [Oxc](https://oxc.rs), and must match down to every field, position, and comment. Passing files must also walk in source order and analyze without a false positive. The suite runs through the `yuku` package built from local source, so it checks the whole chain from the Zig parser to the JavaScript AST. Another 283 fixtures of Yuku's own pin down diagnostics and AST shapes.
 
 ## Semantic analysis
 
-Every file in the suite is analyzed, along with real codebases pinned to a commit, such as the TypeScript compiler, Node.js, Vue, and three.js. The TypeScript checker must resolve every reference, values and types alike, to the same declaration as Yuku. [@typescript-eslint/scope-manager](https://typescript-eslint.io/packages/scope-manager) must agree on every runtime reference and write, and on every declaration and its scope. Each runs over a million comparisons.
+Every one of the 54,715 files is analyzed and compared with independent tools.
 
-Each codebase is also linked as one project, and every import, re-export, exported name, and relative path must resolve as in a TypeScript program.
+| Compared with                                                        | Must agree on                                                       |     Agreed |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------- | ---------: |
+| The TypeScript checker                                               | The declaration every reference resolves to, values and types alike |  3,094,649 |
+| TypeScript's syntax tree and symbols                                 | Every import and export record, and the flags of every binding      | 12,626,106 |
+| TypeScript's emit                                                    | Which imports are removed as type-only, in 12,996 files             |     30,549 |
+| [scope-manager](https://typescript-eslint.io/packages/scope-manager) | Every runtime reference and write, every declaration and its scope  |  6,164,515 |
+| TypeScript programs                                                  | Every import, re-export, exported name, and relative path           |     82,370 |
+
+The last row links each codebase as one project, across files. Where the reference tool is the one that differs, such as tsc resolving a `require` binding to the wrong block, the difference is listed by file with its reason, 16 reasons in all, and the suite fails if one changes or a new one appears.
+
+Each file's model must also be consistent with itself: every lookup agrees with resolution, every binding and reference maps back to its node, parents agree with the walk, every export has its record, analysis is deterministic, and `reanalyze()` leaves the model unchanged.
+
+## Codegen
+
+Every one of the 54,715 files is printed pretty, compact, and minified, from a parse without parentheses, so the printer must rebuild every one that precedence needs.
+
+- The output parses with no diagnostics.
+- Pretty and compact output parse back to the same AST.
+- No comment is lost or duplicated.
+- Printing the output again gives the same code.
+
+The JavaScript `print` encodes a tree back for the Zig printer, and must agree with printing the parsed tree byte for byte, source maps included: 57,800 inputs under 9 option sets, 520,200 comparisons.
+
+## Source maps
+
+For every one of the 54,715 files, every identifier in the output must map back to its original name and position.
+
+## Platforms
+
+The packed npm package is installed and run on macOS, Linux, and Windows, each on arm64 and x64, and on Linux with musl, natively and as WebAssembly. It also runs on the oldest Node.js it supports.
 
 ## Fuzzing
 
-A fuzzer throws millions of adversarial inputs at the parser in every language mode, injecting out-of-memory failures along the way. The parser must never crash, and any failure dumps a self-contained reproducer. With everything in one arena, a parse has nothing to leak even when memory runs out.
+A fuzzer throws 3,000,000 mutated inputs at the parser in every language mode, and parses and analyzes every 20,000th input again with each of its allocations failing in turn. The parser must never crash, and any failure dumps a self-contained reproducer. With everything in one arena, a parse has nothing to leak even when memory runs out.
 
 ## Running the suites
 
@@ -1287,7 +1330,9 @@ We aim to acknowledge reports within 72 hours. Please allow a reasonable window 
 
 Source: https://yuku.fyi/parser/dialect/
 
-A dialect adds your own syntax to JavaScript, TypeScript, or JSX, from one operator to a whole language such as [TSRX](https://tsrx.dev). You write only the new syntax, in one Zig file compiled into the parser. Yuku parses, analyzes, walks, and prints the rest of the language, and your nodes with it, from Zig and from JavaScript.
+A dialect adds your own syntax to JavaScript, TypeScript, or JSX, from one operator to a whole language. You write only what is new, in one Zig file compiled into the parser: where your syntax starts, how it reads, the shape and scope of its nodes, and how they print.
+
+Yuku does everything else. It parses the rest of the language around your syntax and inside it, builds the semantic model with your scopes and bindings in it, walks and transforms your nodes, and prints them, from Zig and from JavaScript. All of it comes with the same [correctness](https://yuku.fyi/testing/), spec compliance, and speed as standard code.
 
 ## Example
 
@@ -1575,4 +1620,6 @@ export function parse(source: string, options: Omit<ParseOptions, "core"> = {}):
 }
 ```
 
-[yuku-tsrx](https://github.com/yuku-toolchain/yuku-tsrx) is a complete package built this way.
+## Examples
+
+- [yuku-tsrx](https://github.com/yuku-toolchain/yuku-tsrx), the [TSRX](https://tsrx.dev) language as a dialect and an npm package.

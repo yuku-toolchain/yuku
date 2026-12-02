@@ -5,7 +5,7 @@
 .date = @date("2026-10-29T00:00:00"),
 .layout = "page.shtml",
 ---
-`parse` reads JavaScript, TypeScript, or JSX, from a string or UTF-8 bytes, into a `SourceFile`. From Zig, see the [parser](/parser/).
+`parse` reads JavaScript, TypeScript, or JSX, from a string or UTF-8 bytes, into a `SourceFile`. It passes all 57,000+ tests of the [conformance suite](/testing/#parser), with an AST that matches Oxc's exactly. From Zig, see the [parser](/parser/).
 
 ```js
 import { parse } from "yuku";

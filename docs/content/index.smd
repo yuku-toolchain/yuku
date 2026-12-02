@@ -32,7 +32,7 @@ These pages document it: the [parser](/parser/), the [AST](/parser/ast/), [seman
 
 ## [Performance]($section.id('performance'))
 
-Measured on an Apple M3, with every tool doing the same work.
+Measured on an Apple M3, with every tool doing the same work. The speed costs no correctness, see [Testing](/testing/).
 
 ### [Parser]($section.id('parser-performance'))
 
@@ -48,7 +48,7 @@ On npm, it parses faster than the alternatives, on small and large files.
 
 ### [Analyzer]($section.id('analyzer-performance'))
 
-Analyzing a whole codebase, resolving every reference and linking every import across files, Yuku is faster than typescript-eslint and the TypeScript API, and on a single large file too.
+Analyzing a whole codebase, resolving every reference and linking every import across files, Yuku is faster than typescript-eslint and the TypeScript API, and on a single large file too. Its answers agree with both on nearly 22 million comparisons, see [Testing](/testing/#semantic-analysis).
 
 ![Analyzing Svelte (416 files) on npm · [benchmark](https://github.com/yuku-toolchain/ecmascript-analyzer-benchmark-js)](https://raw.githubusercontent.com/yuku-toolchain/ecmascript-analyzer-benchmark-js/refs/heads/main/charts/svelte.svg "npm benchmark comparing Yuku, TypeScript, and typescript-eslint analyzing Svelte")
 

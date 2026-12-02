@@ -1,11 +1,13 @@
 ---
 .title = "Dialects",
-.description = "Add your own syntax to JavaScript, TypeScript, or JSX.",
+.description = "Add your own syntax to JavaScript, TypeScript, or JSX, and Yuku does the rest.",
 .author = "Arshad Yaseen",
 .date = @date("2026-12-01T00:00:00"),
 .layout = "page.shtml",
 ---
-A dialect adds your own syntax to JavaScript, TypeScript, or JSX, from one operator to a whole language such as [TSRX](https://tsrx.dev). You write only the new syntax, in one Zig file compiled into the parser. Yuku parses, analyzes, walks, and prints the rest of the language, and your nodes with it, from Zig and from JavaScript.
+A dialect adds your own syntax to JavaScript, TypeScript, or JSX, from one operator to a whole language. You write only what is new, in one Zig file compiled into the parser: where your syntax starts, how it reads, the shape and scope of its nodes, and how they print.
+
+Yuku does everything else. It parses the rest of the language around your syntax and inside it, builds the semantic model with your scopes and bindings in it, walks and transforms your nodes, and prints them, from Zig and from JavaScript. All of it comes with the same [correctness](/testing/), spec compliance, and speed as standard code.
 
 ## [Example]($section.id('example'))
 
@@ -293,4 +295,6 @@ export function parse(source: string, options: Omit<ParseOptions, "core"> = {}):
 }
 ```
 
-[yuku-tsrx](https://github.com/yuku-toolchain/yuku-tsrx) is a complete package built this way.
+## [Examples]($section.id('examples'))
+
+- [yuku-tsrx](https://github.com/yuku-toolchain/yuku-tsrx), the [TSRX](https://tsrx.dev) language as a dialect and an npm package.

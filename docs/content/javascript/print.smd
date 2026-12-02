@@ -5,7 +5,7 @@
 .date = @date("2026-10-29T00:00:00"),
 .layout = "page.shtml",
 ---
-`print` turns a file or any node back into code. From Zig, see [codegen](/parser/codegen/).
+`print` turns a file or any node back into code. Across 54,000 files, every output parses again, keeps every comment, and prints the same again, see [Testing](/testing/#codegen). From Zig, see [codegen](/parser/codegen/).
 
 ```js
 import { print } from "yuku";
