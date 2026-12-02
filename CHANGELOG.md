@@ -2,6 +2,21 @@
 
 What changed in each release of Yuku, newest first. Releases up to 0.14.0 are listed on [GitHub](https://github.com/yuku-toolchain/yuku/releases).
 
+## 0.30.0
+
+### Breaking
+
+- In Zig, `module_record.Records.empty` is gone, so write `.{ .imports = &.{}, .exports = &.{}, .flags = .{} }` instead (#335 by @arshad-yaseen)
+
+### Changes
+
+- Dialects add your own syntax to JavaScript, TypeScript, or JSX from one Zig file, and Yuku parses, analyzes, walks, and prints it, from Zig and from JavaScript through `Core`, see [Dialects](https://yuku.fyi/parser/dialect/) (#337, #339 by @arshad-yaseen)
+- An optional method named `"constructor"` in quotes, as in `abstract "constructor"?(): void`, is no longer taken for a constructor (#338 by @arshad-yaseen)
+- A namespace that only re-exports a type merges with a variable of the same name instead of reporting a redeclaration (#338 by @arshad-yaseen)
+- Malformed TypeScript such as `f<T>(a: b);` and `interface I extends A. {}` reports a diagnostic, where release builds could crash or misbehave (#335 by @arshad-yaseen)
+- A 255-byte identifier followed by an escaped non-ASCII character no longer writes past the end of a buffer (#335 by @arshad-yaseen)
+- In Zig, a traverser enter hook may return nothing to walk into the children (#335 by @arshad-yaseen)
+
 ## 0.29.0
 
 ### Breaking
