@@ -791,7 +791,8 @@ pub const SymbolTracker = struct {
     excluded_imports: Symbol.Flags,
 
     saved_stack: std.ArrayList(SavedContext) = .empty,
-    namespace_bodies: std.ArrayList(NodeIndex) = .empty,
+    namespace_lists: std.ArrayList(StatementList) = .empty,
+    namespace_path: []const NodeIndex = &.{},
 
     hashed_name: []const u8 = "",
     hashed_value: u64 = 0,
@@ -831,6 +832,10 @@ pub const SymbolTracker = struct {
     };
 
     const DeclPair = struct { symbol: SymbolId, node: NodeIndex };
+
+    const StatementList = struct { items: []const NodeIndex, outer: u32 };
+    const no_list = std.math.maxInt(u32);
+    const in_path: u32 = 1 << 31;
 
     const BlockFunction = struct { symbol: SymbolId, block: ScopeId };
 
@@ -1029,7 +1034,7 @@ pub const SymbolTracker = struct {
                 const decl = data.ts_module_declaration;
                 const ambient = decl.declare or self.ambient;
                 self.body_owner = .none;
-                self.pending = if (try self.isNamespaceInstantiated(decl.body))
+                self.pending = if (try self.isNamespaceInstantiated(decl.body, path))
                     .of(.value_module, ambient, scope.current)
                 else
                     .of(.namespace_module, ambient, scope.current);
@@ -1434,44 +1439,64 @@ pub const SymbolTracker = struct {
     }
 
     // body-less ambient modules are instantiated by spec
-    fn isNamespaceInstantiated(self: *SymbolTracker, body: NodeIndex) Allocator.Error!bool {
-        const queue = &self.namespace_bodies;
-        queue.clearRetainingCapacity();
-        try queue.append(self.allocator, body);
-        while (queue.pop()) |next| {
-            if (next == .null) return true;
-            const block = switch (self.tree.data(next)) {
-                .ts_module_block => |b| b,
-                else => return true,
-            };
-            const statements = self.tree.extra(block.body);
-            for (statements) |stmt| {
-                if (try self.isInstantiatingStatement(stmt, statements)) return true;
+    fn isNamespaceInstantiated(
+        self: *SymbolTracker,
+        body: NodeIndex,
+        path: []const NodeIndex,
+    ) Allocator.Error!bool {
+        self.namespace_path = path;
+        self.namespace_lists.clearRetainingCapacity();
+        const outer = in_path | @as(u32, @intCast(path.len));
+        if (try self.addNamespaceBody(body, outer, false)) return true;
+        var index: u32 = 0;
+        while (index < self.namespace_lists.items.len) : (index += 1) {
+            for (self.namespace_lists.items[index].items) |stmt| {
+                if (try self.isInstantiatingStatement(stmt, index, false)) return true;
             }
         }
+        return false;
+    }
+
+    fn addNamespaceBody(
+        self: *SymbolTracker,
+        body: NodeIndex,
+        outer: u32,
+        comptime found: bool,
+    ) Allocator.Error!bool {
+        if (body == .null) return true;
+        const block = switch (self.tree.data(body)) {
+            .ts_module_block => |b| b,
+            else => return true,
+        };
+        const items = self.tree.extra(block.body);
+        if (found) for (self.namespace_lists.items) |list| {
+            if (list.items.ptr == items.ptr and list.items.len == items.len) return false;
+        };
+        try self.namespace_lists.append(self.allocator, .{ .items = items, .outer = outer });
         return false;
     }
 
     fn isInstantiatingStatement(
         self: *SymbolTracker,
         idx: NodeIndex,
-        statements: []const NodeIndex,
+        list: u32,
+        comptime found: bool,
     ) Allocator.Error!bool {
         switch (self.tree.data(idx)) {
             .ts_interface_declaration,
             .ts_type_alias_declaration,
             .ts_import_equals_declaration,
             => {},
-            .ts_module_declaration => |m| try self.namespace_bodies.append(self.allocator, m.body),
-            .ts_global_declaration => |g| try self.namespace_bodies.append(self.allocator, g.body),
+            .ts_module_declaration => |m| return self.addNamespaceBody(m.body, list, found),
+            .ts_global_declaration => |g| return self.addNamespaceBody(g.body, list, found),
             .export_named_declaration => |e| {
                 // `export declare` is a type-only export of a value
                 if (e.declaration != .null) {
                     if (self.tree.data(e.declaration) == .ts_import_equals_declaration) return true;
-                    return self.isInstantiatingStatement(e.declaration, statements);
+                    return self.isInstantiatingStatement(e.declaration, list, found);
                 }
                 if (e.export_kind == .type) return false;
-                return e.source != .null or try self.exportsValue(e.specifiers, statements);
+                return e.source != .null or try self.exportsValue(e.specifiers, list);
             },
             // const enums included, as in tsc
             else => return true,
@@ -1479,11 +1504,12 @@ pub const SymbolTracker = struct {
         return false;
     }
 
-    // `export { x }` exports a value unless x is declared only as types
+    // `export { x }` exports a value unless x is declared only as types, in the nearest
+    // statement list around it that declares x
     fn exportsValue(
         self: *SymbolTracker,
         specifiers: ast.IndexRange,
-        statements: []const NodeIndex,
+        list: u32,
     ) Allocator.Error!bool {
         const tree = self.tree;
         for (tree.extra(specifiers)) |specifier| {
@@ -1493,16 +1519,36 @@ pub const SymbolTracker = struct {
                 .identifier_reference => |id| tree.string(id.name),
                 else => return true,
             };
-            var found = false;
-            for (statements) |stmt| {
-                if (!declaresName(tree, stmt, name)) continue;
-                found = true;
-                if (tree.data(stmt) == .ts_import_equals_declaration) return true;
-                if (try self.isInstantiatingStatement(stmt, statements)) return true;
-            }
+            var level = list;
+            const found = while (level != no_list) {
+                const statements, const outer = self.statementsAt(level);
+                var declared = false;
+                for (statements) |stmt| {
+                    if (!declaresName(tree, stmt, name)) continue;
+                    declared = true;
+                    if (tree.data(stmt) == .ts_import_equals_declaration) return true;
+                    if (try self.isInstantiatingStatement(stmt, level, true)) return true;
+                }
+                if (declared) break true;
+                level = outer;
+            } else false;
             if (!found) return true;
         }
         return false;
+    }
+
+    fn statementsAt(self: *const SymbolTracker, level: u32) struct { []const NodeIndex, u32 } {
+        if (level & in_path == 0) {
+            const list = self.namespace_lists.items[level];
+            return .{ list.items, list.outer };
+        }
+        var depth = level & ~in_path;
+        while (depth > 0) {
+            depth -= 1;
+            const node = self.namespace_path[depth];
+            if (statementsOf(self.tree, node)) |items| return .{ items, in_path | depth };
+        }
+        return .{ &.{}, no_list };
     }
 
     fn lastModuleBody(self: *SymbolTracker, declaration: NodeIndex) Allocator.Error!?*ScopeId {
@@ -1888,5 +1934,17 @@ fn namedIdentifier(tree: *const ast.Tree, node: NodeIndex, name: []const u8) boo
     return switch (tree.data(node)) {
         .binding_identifier => |id| std.mem.eql(u8, tree.string(id.name), name),
         else => false,
+    };
+}
+
+fn statementsOf(tree: *const ast.Tree, node: NodeIndex) ?[]const NodeIndex {
+    return switch (tree.data(node)) {
+        inline .program,
+        .function_body,
+        .block_statement,
+        .static_block,
+        .ts_module_block,
+        => |n| tree.extra(n.body),
+        else => null,
     };
 }

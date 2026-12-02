@@ -573,7 +573,7 @@ fn detectConstructor(parser: *Parser, key: ast.NodeIndex, modifiers: *Modifiers)
         }
         return;
     }
-    if (modifiers.static) return;
+    if (modifiers.static or modifiers.optional and data == .string_literal) return;
     const prop = static_semantics.propName(&parser.tree, key) orelse return;
     if (!prop.eql("constructor")) return;
 
