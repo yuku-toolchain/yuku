@@ -385,6 +385,7 @@ fn writeChildTables(w: *Writer) !void {
     try w.writeAll("];\n");
 }
 
+// common kinds decode inline, the rest in small functions V8 can reoptimize one at a time
 pub const inline_kinds = [_][]const u8{
     "identifier_reference",     "identifier_name",     "member_expression",
     "call_expression",          "binding_identifier",  "string_literal",
