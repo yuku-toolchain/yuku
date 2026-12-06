@@ -102,6 +102,26 @@ describe("ambient global augmentation", () => {
           tsModule"
     `);
   });
+
+  test("a global block binds only what it exports in the global scope", () => {
+    const source = `declare global { import A = Intl.Collator; export import B = Intl.Collator; }
+    declare global { import A = Intl.Collator; } export { B };`;
+    expect(summary(source, { semanticErrors: true })).toMatchInlineSnapshot(`
+      "global
+        B#1  import ambient exported
+        module [strict]
+          B → #1 any
+          tsModule
+            A#0  import ambient
+            Intl → free namespace
+            Intl → free namespace
+          tsModule
+            A#2  import ambient
+            Intl → free namespace
+      exports
+        B → #1"
+    `);
+  });
 });
 
 describe("deep trees", () => {

@@ -51,7 +51,9 @@ export function differential(
 ): void {
   const listed = new Map<string, string[]>();
   for (const covered of Object.values(known)) {
-    for (const [path, mismatches] of Object.entries(covered)) listed.set(path, mismatches);
+    for (const [path, mismatches] of Object.entries(covered)) {
+      listed.set(path, [...(listed.get(path) ?? []), ...mismatches]);
+    }
   }
   test.skipIf(files.length === 0)(
     name,
