@@ -417,7 +417,6 @@ const Collector = struct {
         return self.moduleBinding(self.tree.data(binding).binding_identifier.name);
     }
 
-    // a module sees the names its own `declare global` blocks add to the global scope
     fn moduleBinding(self: *const Collector, name: ast.String) SymbolId {
         const text = self.tree.string(name);
         return self.sem.binding(self.top_scope, text) orelse

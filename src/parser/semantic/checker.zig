@@ -1139,7 +1139,6 @@ pub const Checker = struct {
         for (self.export_specifiers.items) |specifier| {
             const name = specifier.local_name;
             if (symbols.binding(scope.module_scope, name) != null) continue;
-            // tsc lets a module export what its own `declare global` blocks declare
             if (symbols.binding(.root, name) != null) continue;
             const message = "Cannot export '{s}' because it is not declared in this module";
             try self.report(specifier.node, try self.fmt(message, .{name}), .{});

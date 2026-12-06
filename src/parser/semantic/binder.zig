@@ -1321,8 +1321,6 @@ pub const SymbolTracker = struct {
             self.sharedExport(target, name, hash, scopes);
     }
 
-    // a global block adds what it exports to the global scope and keeps the rest, such as an
-    // `import x = N.x` alias, to itself
     fn pendingTarget(self: *const SymbolTracker) ScopeId {
         const scope = self.pending.scope;
         return if (scope == self.global_body and self.pendingExported(scope)) .root else scope;
