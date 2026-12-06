@@ -1,6 +1,6 @@
 test/parser/suite/ts/pass
 =========================
-Passed:       8687/8687 (100.00%)
+Passed:       8695/8695 (100.00%)
 Failed:       0
 AST mismatch: 0/8648
 
@@ -951,6 +951,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/1b9912ce29fbe0cf.module.ts
 ✓ test/parser/suite/ts/pass/1b9dc7de33b6f8d9.ts
 ✓ test/parser/suite/ts/pass/1ba3a559f18ff482.ts
+✓ test/parser/suite/ts/pass/1ba653b0bdcdf4d3.ts
 ✓ test/parser/suite/ts/pass/1ba80ac3da0b1d3e.ts
 ✓ test/parser/suite/ts/pass/1baed8995fe1310f.module.ts
 ✓ test/parser/suite/ts/pass/1bb85162f0292078.ts
@@ -1190,6 +1191,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/22680731f33ed6bb.ts
 ✓ test/parser/suite/ts/pass/227bec560dd4167f.ts
 ✓ test/parser/suite/ts/pass/227eb3ac0cfaa58e.ts
+✓ test/parser/suite/ts/pass/22834b5f61c1d6e9.ts
 ✓ test/parser/suite/ts/pass/2283da3a9c08fa39.ts
 ✓ test/parser/suite/ts/pass/228b08dbeb7b0ef7.ts
 ✓ test/parser/suite/ts/pass/2294ef39e20e8372.ts
@@ -2178,6 +2180,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/4083957a77f08e00.ts
 ✓ test/parser/suite/ts/pass/40884a274f745f6d.ts
 ✓ test/parser/suite/ts/pass/408f3fb39748bf94.ts
+✓ test/parser/suite/ts/pass/40908d217c9e5ba5.ts
 ✓ test/parser/suite/ts/pass/4096e9b25ef94f8e.ts
 ✓ test/parser/suite/ts/pass/40b7202bf04e0462.ts
 ✓ test/parser/suite/ts/pass/40b9546472d60317.ts
@@ -2784,6 +2787,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/521678a2a98db1c5.ts
 ✓ test/parser/suite/ts/pass/522026c7caff4753.ts
 ✓ test/parser/suite/ts/pass/5223f7dfeb872bfb.ts
+✓ test/parser/suite/ts/pass/522645c078badffd.ts
 ✓ test/parser/suite/ts/pass/522e0f0b2ce2526f.ts
 ✓ test/parser/suite/ts/pass/523e216f71d6f787.ts
 ✓ test/parser/suite/ts/pass/5248ea7ccda6ef38.module.ts
@@ -3566,6 +3570,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/6a077b173dace474.ts
 ✓ test/parser/suite/ts/pass/6a09fe3454430cf0.ts
 ✓ test/parser/suite/ts/pass/6a0cb0fdf8f038fe.ts
+✓ test/parser/suite/ts/pass/6a1564ac67449b79.ts
 ✓ test/parser/suite/ts/pass/6a176e64031b754f.ts
 ✓ test/parser/suite/ts/pass/6a2fa81a80adf519.ts
 ✓ test/parser/suite/ts/pass/6a32d2bc62353947.ts
@@ -4007,6 +4012,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/7707eb6ba25c84e0.ts
 ✓ test/parser/suite/ts/pass/7708a2a4e731b346.ts
 ✓ test/parser/suite/ts/pass/770d26b3bfdf7cef.ts
+✓ test/parser/suite/ts/pass/77129ff107af8bd8.ts
 ✓ test/parser/suite/ts/pass/771583b9320d82b7.ts
 ✓ test/parser/suite/ts/pass/7716858393fa1c32.ts
 ✓ test/parser/suite/ts/pass/771a734cd2057b9b.ts
@@ -5553,6 +5559,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/a419d3c908910d89.ts
 ✓ test/parser/suite/ts/pass/a42ac85d132562b8.ts
 ✓ test/parser/suite/ts/pass/a4420ac78619f8ee.ts
+✓ test/parser/suite/ts/pass/a44825fd4e177c39.module.ts
 ✓ test/parser/suite/ts/pass/a44ef870dac15543.ts
 ✓ test/parser/suite/ts/pass/a46640bc23ec0773.ts
 ✓ test/parser/suite/ts/pass/a46ab0c87e679590.ts
@@ -6123,6 +6130,7 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/b5ad366786b7f20f.ts
 ✓ test/parser/suite/ts/pass/b5b3550bd25785d0.ts
 ✓ test/parser/suite/ts/pass/b5bb0d7c9a91f987.ts
+✓ test/parser/suite/ts/pass/b5d7a3b8c7a482e4.ts
 ✓ test/parser/suite/ts/pass/b5e083088ce45975.ts
 ✓ test/parser/suite/ts/pass/b5e25c097b3f61cd.ts
 ✓ test/parser/suite/ts/pass/b5ed5d98e73ebfe8.ts
