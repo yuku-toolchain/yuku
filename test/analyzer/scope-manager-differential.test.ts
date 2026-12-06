@@ -251,8 +251,20 @@ function compareFile(file: CorpusFile, source: string): Comparison | null {
 const SUITE = "test/parser/suite/ts/pass";
 
 const KNOWN: Known = {
-  "scope-manager resolves an import equals alias to nothing": {
+  "scope-manager hides what a global block declares from the rest of the file": {
     [`${SUITE}/8aabbf239a1b517a.module.ts`]: ["x@268: yuku 175, scope-manager -1"],
+    [`${SUITE}/a44825fd4e177c39.module.ts`]: [
+      "PublicFoo@204: yuku 123, scope-manager -1",
+      "Types@13: yuku 54, scope-manager -1",
+      "Types@181: yuku 54, scope-manager -1",
+    ],
+  },
+  "scope-manager binds an alias a global block does not export with the block's globals": {
+    [`${SUITE}/8aabbf239a1b517a.module.ts`]: ["declaration@225: yuku scope 139, scope-manager global"],
+    [`${SUITE}/a44825fd4e177c39.module.ts`]: [
+      "declaration@90: yuku scope 25, scope-manager global",
+      "declaration@175: yuku scope 149, scope-manager global",
+    ],
   },
   "scope-manager merges a parameter with a same-named body var": {
     [`${SUITE}/f2131ad89bc9a8ba.ts`]: [

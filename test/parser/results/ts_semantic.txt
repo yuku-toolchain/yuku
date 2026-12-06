@@ -1,6 +1,6 @@
 test/parser/suite/ts/semantic
 =============================
-Passed:       291/291 (100.00%)
+Passed:       294/294 (100.00%)
 Failed:       0
 
 ✓ test/parser/suite/ts/semantic/0023fc841b30e8cd.ts
@@ -989,6 +989,14 @@ error: Duplicate identifier 'Foo'
    = help: Rename or remove this declaration of 'Foo'
 
 
+✓ test/parser/suite/ts/semantic/4bf68713d022d29f.ts
+error: Cannot use an export declaration outside a module
+   |
+ 1 | export { Collator };
+   | ^^^^^^^^^^^^^^^^^^^^
+ 2 | 
+   |
+
 ✓ test/parser/suite/ts/semantic/4c16e6d1f4c0fef8.module.ts
 error: Cannot redeclare block-scoped variable 'foo'
    |
@@ -1285,6 +1293,15 @@ error: Private field '#prop' must be declared in an enclosing class
 13 |     x.#prop = 123;
    |       ^^^^^
 14 | }
+   |
+
+✓ test/parser/suite/ts/semantic/66c3f2695f7e28e6.module.ts
+error: Cannot export 'value' because it is not declared in this module
+   |
+ 4 | }
+ 5 | export { value };
+   |          ^^^^^
+ 6 | 
    |
 
 ✓ test/parser/suite/ts/semantic/67476688495b7d49.ts
@@ -2252,6 +2269,14 @@ error: 'await' expressions cannot be used in a parameter list
  8 |     async method(@dec(await value) arg: number) {}
    |                       ^^^^^^^^^^^
  9 |   }
+   |
+
+✓ test/parser/suite/ts/semantic/b3088bc05f5e2859.module.ts
+error: Cannot export 'F' because it is not declared in this module
+   |
+ 1 | export { F as Outside };
+   |          ^^^^^^^^^^^^
+ 2 | 
    |
 
 ✓ test/parser/suite/ts/semantic/b430955a587a67e7.module.ts

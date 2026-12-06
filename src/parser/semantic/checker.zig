@@ -1137,9 +1137,11 @@ pub const Checker = struct {
     pub fn checkExports(self: *Self, symbols: *const binder.SymbolTracker) Error!void {
         if (!self.tree.isModule()) return;
         for (self.export_specifiers.items) |specifier| {
-            if (symbols.binding(scope.module_scope, specifier.local_name) != null) continue;
+            const name = specifier.local_name;
+            if (symbols.binding(scope.module_scope, name) != null) continue;
+            if (symbols.binding(.root, name) != null) continue;
             const message = "Cannot export '{s}' because it is not declared in this module";
-            try self.report(specifier.node, try self.fmt(message, .{specifier.local_name}), .{});
+            try self.report(specifier.node, try self.fmt(message, .{name}), .{});
         }
         if (!self.tree.isTs()) return;
         for (self.exported_names.keys(), self.exported_names.values()) |name, *exported| {

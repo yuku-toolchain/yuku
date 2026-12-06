@@ -1322,7 +1322,8 @@ pub const SymbolTracker = struct {
     }
 
     fn pendingTarget(self: *const SymbolTracker) ScopeId {
-        return if (self.pending.scope == self.global_body) .root else self.pending.scope;
+        const scope = self.pending.scope;
+        return if (scope == self.global_body and self.pendingExported(scope)) .root else scope;
     }
 
     fn pendingExported(self: *const SymbolTracker, target: ScopeId) bool {

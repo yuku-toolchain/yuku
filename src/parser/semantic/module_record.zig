@@ -418,7 +418,9 @@ const Collector = struct {
     }
 
     fn moduleBinding(self: *const Collector, name: ast.String) SymbolId {
-        return self.sem.binding(self.top_scope, self.tree.string(name)) orelse .none;
+        const text = self.tree.string(name);
+        return self.sem.binding(self.top_scope, text) orelse
+            self.sem.binding(.root, text) orelse .none;
     }
 
     fn literal(self: *const Collector, node: NodeIndex) ?ast.String {
