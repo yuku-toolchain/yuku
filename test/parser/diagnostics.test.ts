@@ -64,6 +64,21 @@ describe("diagnostics", () => {
       ["let x = 1; /* c", 15],
     ] as const) expect(firstSpan(source), source).toEqual([at, at]);
   });
+
+  test("a digit or an identifier start cannot follow a number", () => {
+    const message = (source: string) => parse(source, script).diagnostics[0]?.message;
+    for (const source of ["0b12", "0o78", "1n2", "0x1n2"]) {
+      expect(message(source), source).toBe("A digit cannot immediately follow a numeric literal");
+    }
+    for (const source of ["3in", "3\\u0061", "3ℵ", "0b1ℵ", "1nℵ", "1.5𝒜"]) {
+      expect(message(source), source).toBe(
+        "An identifier or keyword cannot immediately follow a numeric literal",
+      );
+    }
+    for (const source of ["0b1.e", "08.5", "1n\n2", "3\u00A0in x"]) {
+      expect(message(source), source).toBeUndefined();
+    }
+  });
 });
 
 describe("encoding", () => {

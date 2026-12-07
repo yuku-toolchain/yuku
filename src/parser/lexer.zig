@@ -34,6 +34,7 @@ pub const LexicalError = error{
     ExponentialBigInt,
     NonIntegerBigInt,
     IdentifierAfterNumericLiteral,
+    DigitAfterNumericLiteral,
     InvalidUtf8,
     OutOfMemory,
     JsxIdentifierCannotContainEscapes,
@@ -926,6 +927,12 @@ pub const Lexer = struct {
         if (identifier_start_ascii[after] or after == '\\') {
             return error.IdentifierAfterNumericLiteral;
         }
+        if (std.ascii.isDigit(after)) return error.DigitAfterNumericLiteral;
+        if (after >= 0x80) {
+            @branchHint(.cold);
+            const next = try util.Utf.codePointAt(src, self.cursor);
+            if (lexical.isIdentifierStart(next.value)) return error.IdentifierAfterNumericLiteral;
+        }
         return self.createToken(tag, start, self.cursor);
     }
 
@@ -1139,6 +1146,7 @@ pub fn getLexicalErrorMessage(error_type: LexicalError) []const u8 {
         error.NonIntegerBigInt => "A bigint literal must be an integer",
         error.IdentifierAfterNumericLiteral => "An identifier or keyword cannot immediately" ++
             " follow a numeric literal",
+        error.DigitAfterNumericLiteral => "A digit cannot immediately follow a numeric literal",
         error.InvalidUtf8 => "Invalid UTF-8 byte sequence",
         error.OutOfMemory => "Out of memory",
         error.JsxIdentifierCannotContainEscapes => "JSX tag names cannot contain escape" ++
@@ -1175,6 +1183,8 @@ pub fn getLexicalErrorHelp(error_type: LexicalError) []const u8 {
         error.NonIntegerBigInt => "Remove the fractional part, or remove the 'n' suffix",
         error.IdentifierAfterNumericLiteral => "Add a space between the number and the" ++
             " identifier",
+        error.DigitAfterNumericLiteral => "Use only 0 and 1 in a binary literal and 0-7 in an" ++
+            " octal literal, and end a bigint at its 'n'",
         error.InvalidUtf8 => "Save the file with UTF-8 encoding",
         error.OutOfMemory => "The system ran out of memory while parsing",
         error.JsxIdentifierCannotContainEscapes => "Write the character itself instead of the" ++

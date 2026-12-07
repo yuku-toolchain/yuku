@@ -4756,12 +4756,12 @@ error: Expected 'while' after the 'do' body, but found end of file
    |
 
 ✓ test/parser/suite/js/fail/17ee4c1ca63f700d.js
-error: Expected ';' after the statement, but found '2'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0B12
    |    ^
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/17f23cffceaa07aa.js
@@ -9430,12 +9430,12 @@ error: Unterminated string literal
 
 
 ✓ test/parser/suite/js/fail/2f4d2b0c0c1f960f.js
-error: Expected ';' after the statement, but found '2'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0b12
    |    ^
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/2f64b5f0c0c3d7a6.js
@@ -30295,12 +30295,12 @@ error: 'yield' is a reserved word in generators and cannot be used as an identif
    |
 
 ✓ test/parser/suite/js/fail/9fc618bb96c91f1b.js
-error: Expected ';' after the statement, but found '8'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0O18
    |    ^
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/9fc6ddfbb0f1cbe3.js
@@ -35950,13 +35950,13 @@ error: A rest element must be last in a destructuring pattern
 
 
 ✓ test/parser/suite/js/fail/bd6265ed2b71450f.js
-error: Expected ';' after the statement, but found '9'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0b19
    |    ^
  2 | 
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/bd887284200adec9.js
@@ -40596,12 +40596,12 @@ error: A rest element must be last in a destructuring pattern
 
 
 ✓ test/parser/suite/js/fail/d78bf1ca003a72cd.js
-error: Expected ';' after the statement, but found '8'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0o18
    |    ^
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/d7a1f519332eed14.js
@@ -41460,12 +41460,12 @@ error: 'import' is a reserved word and cannot be used as an identifier
    |
 
 ✓ test/parser/suite/js/fail/dc547bd1b0f5a594.js
-error: Expected ';' after the statement, but found '8'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0b18
    |    ^
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/dc5864c9096ad0a8.js
@@ -47355,12 +47355,12 @@ error: 'const' declarations must be initialized
 
 
 ✓ test/parser/suite/js/fail/fba161bc4e2c3fbf.js
-error: Expected ';' after the statement, but found '8'
+error: A digit cannot immediately follow a numeric literal
    |
  1 | 0B18
    |    ^
    |
-   = help: Add ';' or a line break before it
+   = help: Use only 0 and 1 in a binary literal and 0-7 in an octal literal, and end a bigint at its 'n'
 
 
 ✓ test/parser/suite/js/fail/fbb578442d056b1b.js
