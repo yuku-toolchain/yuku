@@ -2,7 +2,7 @@
   "program": {
     "type": "Program",
     "start": 0,
-    "end": 38,
+    "end": 70,
     "sourceType": "script",
     "hashbang": null,
     "body": [
@@ -42,9 +42,17 @@
           },
           {
             "type": "Line",
-            "value": " trailing",
+            "value": " open --> const hidden = 2;",
             "start": 25,
-            "end": 37,
+            "end": 56,
+            "position": "after",
+            "sameLine": false
+          },
+          {
+            "type": "Line",
+            "value": " trailing",
+            "start": 57,
+            "end": 69,
             "position": "after",
             "sameLine": false
           }
@@ -63,9 +71,17 @@
     },
     {
       "type": "Line",
-      "value": " trailing",
+      "value": " open --> const hidden = 2;",
       "start": 25,
-      "end": 37,
+      "end": 56,
+      "position": "after",
+      "sameLine": false
+    },
+    {
+      "type": "Line",
+      "value": " trailing",
+      "start": 57,
+      "end": 69,
       "position": "after",
       "sameLine": false
     }
