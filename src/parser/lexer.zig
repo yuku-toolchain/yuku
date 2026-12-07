@@ -141,7 +141,8 @@ pub const Lexer = struct {
             .source_type = source_type,
         };
         if (std.mem.startsWith(u8, source, "#!")) {
-            self.cursor = findAnyPos("\n\r", source, 2);
+            self.cursor = 2;
+            while (self.cursor < source.len and !self.atLineBreak()) self.cursor += 1;
             self.hashbang = .{ .start = 2, .len = self.cursor - 2 };
         }
         return self;
