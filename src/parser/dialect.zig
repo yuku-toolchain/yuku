@@ -171,7 +171,7 @@ pub const Parser = struct {
     }
 
     pub inline fn parseStatement(p: *const Parser) Error!?NodeIndex {
-        return statements.parseStatement(p.inner, .{});
+        return statements.parseStatement(p.inner, .other);
     }
 
     /// An expression whose operators bind at `precedence` or tighter.

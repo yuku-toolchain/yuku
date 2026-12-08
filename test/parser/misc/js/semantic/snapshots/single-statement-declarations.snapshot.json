@@ -1,0 +1,612 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 381,
+    "sourceType": "script",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "FunctionDeclaration",
+        "start": 0,
+        "end": 57,
+        "id": {
+          "type": "Identifier",
+          "start": 9,
+          "end": 10,
+          "name": "f"
+        },
+        "generator": false,
+        "async": false,
+        "params": [],
+        "body": {
+          "type": "BlockStatement",
+          "start": 13,
+          "end": 57,
+          "body": [
+            {
+              "type": "IfStatement",
+              "start": 17,
+              "end": 55,
+              "test": {
+                "type": "Identifier",
+                "start": 21,
+                "end": 22,
+                "name": "x"
+              },
+              "consequent": {
+                "type": "ReturnStatement",
+                "start": 24,
+                "end": 55,
+                "argument": {
+                  "type": "CallExpression",
+                  "start": 31,
+                  "end": 54,
+                  "callee": {
+                    "type": "FunctionExpression",
+                    "start": 31,
+                    "end": 52,
+                    "id": null,
+                    "generator": true,
+                    "async": true,
+                    "params": [],
+                    "body": {
+                      "type": "BlockStatement",
+                      "start": 50,
+                      "end": 52,
+                      "body": []
+                    },
+                    "expression": false
+                  },
+                  "arguments": [],
+                  "optional": false
+                }
+              },
+              "alternate": null
+            }
+          ]
+        },
+        "expression": false
+      },
+      {
+        "type": "IfStatement",
+        "start": 58,
+        "end": 108,
+        "test": {
+          "type": "Identifier",
+          "start": 62,
+          "end": 63,
+          "name": "x"
+        },
+        "consequent": {
+          "type": "ExpressionStatement",
+          "start": 65,
+          "end": 108,
+          "expression": {
+            "type": "CallExpression",
+            "start": 65,
+            "end": 107,
+            "callee": {
+              "type": "Identifier",
+              "start": 65,
+              "end": 68,
+              "name": "foo"
+            },
+            "arguments": [
+              {
+                "type": "FunctionExpression",
+                "start": 69,
+                "end": 89,
+                "id": null,
+                "generator": false,
+                "async": true,
+                "params": [],
+                "body": {
+                  "type": "BlockStatement",
+                  "start": 87,
+                  "end": 89,
+                  "body": []
+                },
+                "expression": false
+              },
+              {
+                "type": "FunctionExpression",
+                "start": 91,
+                "end": 106,
+                "id": null,
+                "generator": true,
+                "async": false,
+                "params": [],
+                "body": {
+                  "type": "BlockStatement",
+                  "start": 104,
+                  "end": 106,
+                  "body": []
+                },
+                "expression": false
+              }
+            ],
+            "optional": false
+          }
+        },
+        "alternate": null
+      },
+      {
+        "type": "WhileStatement",
+        "start": 109,
+        "end": 145,
+        "test": {
+          "type": "Identifier",
+          "start": 116,
+          "end": 117,
+          "name": "x"
+        },
+        "body": {
+          "type": "ExpressionStatement",
+          "start": 119,
+          "end": 145,
+          "expression": {
+            "type": "AssignmentExpression",
+            "start": 119,
+            "end": 144,
+            "left": {
+              "type": "Identifier",
+              "start": 119,
+              "end": 120,
+              "name": "a"
+            },
+            "right": {
+              "type": "FunctionExpression",
+              "start": 123,
+              "end": 144,
+              "id": null,
+              "generator": true,
+              "async": true,
+              "params": [],
+              "body": {
+                "type": "BlockStatement",
+                "start": 142,
+                "end": 144,
+                "body": []
+              },
+              "expression": false
+            },
+            "operator": "="
+          }
+        }
+      },
+      {
+        "type": "LabeledStatement",
+        "start": 146,
+        "end": 170,
+        "label": {
+          "type": "Identifier",
+          "start": 146,
+          "end": 147,
+          "name": "l"
+        },
+        "body": {
+          "type": "ExpressionStatement",
+          "start": 149,
+          "end": 170,
+          "expression": {
+            "type": "CallExpression",
+            "start": 149,
+            "end": 169,
+            "callee": {
+              "type": "Identifier",
+              "start": 149,
+              "end": 152,
+              "name": "foo"
+            },
+            "arguments": [
+              {
+                "type": "FunctionExpression",
+                "start": 153,
+                "end": 168,
+                "id": null,
+                "generator": true,
+                "async": false,
+                "params": [],
+                "body": {
+                  "type": "BlockStatement",
+                  "start": 166,
+                  "end": 168,
+                  "body": []
+                },
+                "expression": false
+              }
+            ],
+            "optional": false
+          }
+        }
+      },
+      {
+        "type": "IfStatement",
+        "start": 171,
+        "end": 193,
+        "test": {
+          "type": "Identifier",
+          "start": 175,
+          "end": 176,
+          "name": "x"
+        },
+        "consequent": {
+          "type": "FunctionDeclaration",
+          "start": 178,
+          "end": 193,
+          "id": {
+            "type": "Identifier",
+            "start": 187,
+            "end": 188,
+            "name": "g"
+          },
+          "generator": false,
+          "async": false,
+          "params": [],
+          "body": {
+            "type": "BlockStatement",
+            "start": 191,
+            "end": 193,
+            "body": []
+          },
+          "expression": false
+        },
+        "alternate": null
+      },
+      {
+        "type": "IfStatement",
+        "start": 195,
+        "end": 227,
+        "test": {
+          "type": "Identifier",
+          "start": 199,
+          "end": 200,
+          "name": "x"
+        },
+        "consequent": {
+          "type": "FunctionDeclaration",
+          "start": 202,
+          "end": 227,
+          "id": {
+            "type": "Identifier",
+            "start": 217,
+            "end": 218,
+            "name": "h"
+          },
+          "generator": false,
+          "async": true,
+          "params": [],
+          "body": {
+            "type": "BlockStatement",
+            "start": 221,
+            "end": 227,
+            "body": [
+              {
+                "type": "ExpressionStatement",
+                "start": 223,
+                "end": 225,
+                "expression": {
+                  "type": "Identifier",
+                  "start": 223,
+                  "end": 224,
+                  "name": "a"
+                }
+              }
+            ]
+          },
+          "expression": false
+        },
+        "alternate": null
+      },
+      {
+        "type": "WhileStatement",
+        "start": 228,
+        "end": 259,
+        "test": {
+          "type": "Identifier",
+          "start": 235,
+          "end": 236,
+          "name": "x"
+        },
+        "body": {
+          "type": "FunctionDeclaration",
+          "start": 238,
+          "end": 259,
+          "id": {
+            "type": "Identifier",
+            "start": 253,
+            "end": 254,
+            "name": "i"
+          },
+          "generator": false,
+          "async": true,
+          "params": [],
+          "body": {
+            "type": "BlockStatement",
+            "start": 257,
+            "end": 259,
+            "body": []
+          },
+          "expression": false
+        }
+      },
+      {
+        "type": "ForStatement",
+        "start": 260,
+        "end": 289,
+        "init": null,
+        "test": null,
+        "update": null,
+        "body": {
+          "type": "FunctionDeclaration",
+          "start": 269,
+          "end": 289,
+          "id": {
+            "type": "Identifier",
+            "start": 279,
+            "end": 280,
+            "name": "j"
+          },
+          "generator": true,
+          "async": false,
+          "params": [],
+          "body": {
+            "type": "BlockStatement",
+            "start": 283,
+            "end": 289,
+            "body": [
+              {
+                "type": "ExpressionStatement",
+                "start": 285,
+                "end": 287,
+                "expression": {
+                  "type": "Identifier",
+                  "start": 285,
+                  "end": 286,
+                  "name": "a"
+                }
+              }
+            ]
+          },
+          "expression": false
+        }
+      },
+      {
+        "type": "LabeledStatement",
+        "start": 290,
+        "end": 319,
+        "label": {
+          "type": "Identifier",
+          "start": 290,
+          "end": 291,
+          "name": "l"
+        },
+        "body": {
+          "type": "FunctionDeclaration",
+          "start": 293,
+          "end": 319,
+          "id": {
+            "type": "Identifier",
+            "start": 309,
+            "end": 310,
+            "name": "k"
+          },
+          "generator": true,
+          "async": true,
+          "params": [],
+          "body": {
+            "type": "BlockStatement",
+            "start": 313,
+            "end": 319,
+            "body": [
+              {
+                "type": "ExpressionStatement",
+                "start": 315,
+                "end": 317,
+                "expression": {
+                  "type": "Identifier",
+                  "start": 315,
+                  "end": 316,
+                  "name": "a"
+                }
+              }
+            ]
+          },
+          "expression": false
+        }
+      },
+      {
+        "type": "IfStatement",
+        "start": 320,
+        "end": 349,
+        "test": {
+          "type": "Identifier",
+          "start": 324,
+          "end": 325,
+          "name": "x"
+        },
+        "consequent": {
+          "type": "ClassDeclaration",
+          "start": 327,
+          "end": 349,
+          "decorators": [],
+          "id": {
+            "type": "Identifier",
+            "start": 333,
+            "end": 334,
+            "name": "C"
+          },
+          "superClass": null,
+          "body": {
+            "type": "ClassBody",
+            "start": 335,
+            "end": 349,
+            "body": [
+              {
+                "type": "MethodDefinition",
+                "start": 337,
+                "end": 347,
+                "decorators": [],
+                "key": {
+                  "type": "Identifier",
+                  "start": 337,
+                  "end": 338,
+                  "name": "m"
+                },
+                "value": {
+                  "type": "FunctionExpression",
+                  "start": 338,
+                  "end": 347,
+                  "id": null,
+                  "generator": false,
+                  "async": false,
+                  "params": [],
+                  "body": {
+                    "type": "BlockStatement",
+                    "start": 341,
+                    "end": 347,
+                    "body": [
+                      {
+                        "type": "ExpressionStatement",
+                        "start": 343,
+                        "end": 345,
+                        "expression": {
+                          "type": "Identifier",
+                          "start": 343,
+                          "end": 344,
+                          "name": "a"
+                        }
+                      }
+                    ]
+                  },
+                  "expression": false
+                },
+                "kind": "method",
+                "computed": false,
+                "static": false
+              }
+            ]
+          }
+        },
+        "alternate": null
+      },
+      {
+        "type": "IfStatement",
+        "start": 350,
+        "end": 380,
+        "test": {
+          "type": "Identifier",
+          "start": 354,
+          "end": 355,
+          "name": "x"
+        },
+        "consequent": {
+          "type": "VariableDeclaration",
+          "start": 357,
+          "end": 380,
+          "kind": "const",
+          "declarations": [
+            {
+              "type": "VariableDeclarator",
+              "start": 363,
+              "end": 379,
+              "id": {
+                "type": "Identifier",
+                "start": 363,
+                "end": 364,
+                "name": "y"
+              },
+              "init": {
+                "type": "ArrowFunctionExpression",
+                "start": 367,
+                "end": 379,
+                "id": null,
+                "generator": false,
+                "async": false,
+                "params": [],
+                "body": {
+                  "type": "BlockStatement",
+                  "start": 373,
+                  "end": 379,
+                  "body": [
+                    {
+                      "type": "ExpressionStatement",
+                      "start": 375,
+                      "end": 377,
+                      "expression": {
+                        "type": "Identifier",
+                        "start": 375,
+                        "end": 376,
+                        "name": "a"
+                      }
+                    }
+                  ]
+                },
+                "expression": false
+              }
+            }
+          ]
+        },
+        "alternate": null
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "Async functions can only be declared at the top level or inside a block",
+      "path": null,
+      "start": 202,
+      "end": 220,
+      "labels": [],
+      "help": "Wrap the declaration in a block"
+    },
+    {
+      "severity": "error",
+      "message": "Async functions can only be declared at the top level or inside a block",
+      "path": null,
+      "start": 238,
+      "end": 256,
+      "labels": [],
+      "help": "Wrap the declaration in a block"
+    },
+    {
+      "severity": "error",
+      "message": "Generators can only be declared at the top level or inside a block",
+      "path": null,
+      "start": 269,
+      "end": 282,
+      "labels": [],
+      "help": "Wrap the declaration in a block"
+    },
+    {
+      "severity": "error",
+      "message": "Async generators can only be declared at the top level or inside a block",
+      "path": null,
+      "start": 293,
+      "end": 312,
+      "labels": [],
+      "help": "Wrap the declaration in a block"
+    },
+    {
+      "severity": "error",
+      "message": "Classes can only be declared at the top level or inside a block",
+      "path": null,
+      "start": 327,
+      "end": 334,
+      "labels": [],
+      "help": "Wrap the declaration in a block"
+    },
+    {
+      "severity": "error",
+      "message": "'const' declarations can only be declared inside a block",
+      "path": null,
+      "start": 357,
+      "end": 380,
+      "labels": [],
+      "help": "Wrap the declaration in a block"
+    }
+  ]
+}

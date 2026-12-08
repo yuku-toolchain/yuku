@@ -16,17 +16,9 @@ const ts_types = @import("ts/types.zig");
 const ts_decl = @import("ts/statements.zig");
 const dialect = @import("../dialect.zig");
 
-pub const StatementPosition = struct {
-    single: bool = false,
-    body: Parser.BodyKind = .other,
-};
-
-pub fn parseStatement(parser: *Parser, position: StatementPosition) Error!?ast.NodeIndex {
+pub fn parseStatement(parser: *Parser, body: Parser.BodyKind) Error!?ast.NodeIndex {
     try parser.descend();
     defer parser.ascend();
-    const body = position.body;
-    parser.context.single_statement = position.single;
-    defer parser.context.single_statement = false;
 
     parser.context.directive_prologue = parser.context.directive_prologue and
         parser.at(.string_literal);
@@ -87,8 +79,45 @@ pub fn parseStatement(parser: *Parser, position: StatementPosition) Error!?ast.N
     };
 }
 
-pub inline fn parseSingleStatement(parser: *Parser) Error!?ast.NodeIndex {
-    return parseStatement(parser, .{ .single = true });
+pub fn parseSingleStatement(parser: *Parser) Error!?ast.NodeIndex {
+    const statement = try parseStatement(parser, .other) orelse return null;
+    const tree = &parser.tree;
+    const span = tree.span(statement);
+
+    const end: u32, const message: []const u8 = switch (tree.data(statement)) {
+        .function => |function| .{
+            tree.span(function.params).end,
+            if (function.async and function.generator)
+                "Async generators can only be declared at the top level or inside a block"
+            else if (function.async)
+                "Async functions can only be declared at the top level or inside a block"
+            else if (function.generator)
+                "Generators can only be declared at the top level or inside a block"
+            else
+                return statement,
+        },
+        .class => |declaration| .{
+            if (declaration.id != .null) tree.span(declaration.id).end else span.end,
+            "Classes can only be declared at the top level or inside a block",
+        },
+        .variable_declaration => |declaration| switch (declaration.kind) {
+            .@"var" => return statement,
+            else => |kind| .{
+                span.end,
+                try parser.fmt("'{s}' declarations can only be declared inside a block", .{
+                    kind.toString(),
+                }),
+            },
+        },
+        else => return statement,
+    };
+
+    try parser.report(
+        .{ .start = span.start, .end = end },
+        message,
+        .{ .help = "Wrap the declaration in a block" },
+    );
+    return statement;
 }
 
 fn parseParenthesizedHead(
@@ -279,7 +308,7 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
     while (!parser.at(.case) and !parser.at(.default) and !parser.at(.right_brace) and
         !parser.at(.eof))
     {
-        const statement = try parseStatement(parser, .{}) orelse break;
+        const statement = try parseStatement(parser, .other) orelse break;
         end = parser.tree.span(statement).end;
 
         const data = parser.tree.data(statement);

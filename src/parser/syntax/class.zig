@@ -75,15 +75,6 @@ pub fn parseClass(
     else
         .class_declaration;
 
-    if (class_type == .class_declaration and parser.context.single_statement) {
-        @branchHint(.unlikely);
-        try parser.report(
-            .{ .start = start, .end = parser.current_token.span.end },
-            "Classes can only be declared at the top level or inside a block",
-            .{ .help = "Wrap the declaration in a block" },
-        );
-    }
-
     const id: ast.NodeIndex = if (canStartClassName(parser))
         try literals.parseBindingIdentifier(parser) orelse .null
     else

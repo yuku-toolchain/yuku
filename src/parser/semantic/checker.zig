@@ -287,7 +287,7 @@ pub const Checker = struct {
                 try self.plain_functions.put(self.allocator, func.id, {});
             }
         }
-        if (func.type != .function_declaration) return;
+        if (func.type != .function_declaration or func.async or func.generator) return;
 
         const is_strict = isStrict(ctx);
         var through_labels = false;
