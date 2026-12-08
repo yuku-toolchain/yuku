@@ -88,6 +88,15 @@ describe("tokens", () => {
     expect(list("<C<T>\nfoo />;", { lang: "tsx" }).newlineBefore(5)).toBe(true);
   });
 
+  test("a hashbang ends at any line terminator", () => {
+    for (const end of ["\n", "\r", "\r\n", "\u2028", "\u2029"]) {
+      const { program, tokens } = parse(`#!a b${end}c`, { tokens: true });
+      expect(program.hashbang?.value, JSON.stringify(end)).toBe("a b");
+      expect(values(tokens)).toEqual(["c"]);
+      expect(tokens.newlineBefore(0)).toBe(true);
+    }
+  });
+
   test("lone surrogates keep every span in UTF-16", () => {
     const source = `const s = "\uD800\uD800"; after;`;
     const { program, tokens } = parse(source, { tokens: true });
