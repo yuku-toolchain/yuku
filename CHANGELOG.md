@@ -2,6 +2,15 @@
 
 What changed in each release of Yuku, newest first. Releases up to 0.14.0 are listed on [GitHub](https://github.com/yuku-toolchain/yuku/releases).
 
+## 0.30.1
+
+### Changes
+
+- Function expressions in the body of an `if`, a loop, `with`, or a label, as in `if (x) foo(function* () {});`, are accepted, and declarations there such as `if (x) async function f() { a; }` report an error (#347 by @arshad-yaseen)
+- `declare global` blocks no longer report a false duplicate for an alias they import without exporting, or a false error when the module exports a name they declare (#340 by @arshad-yaseen)
+- In a script, `<!--` comments out the rest of its line, where a `-->` on that line used to end the comment early (#344 by @arshad-yaseen)
+- A hashbang ends at U+2028 and U+2029 like any other line break, where the code after them was read as part of the hashbang (#345 by @arshad-yaseen)
+
 ## 0.30.0
 
 ### Breaking
