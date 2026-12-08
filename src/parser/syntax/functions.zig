@@ -96,21 +96,6 @@ pub fn parseFunction(
     else
         .function_declaration;
 
-    if (parser.context.single_statement) {
-        @branchHint(.unlikely);
-
-        if (options.is_async) try parser.report(
-            parser.current_token.span,
-            "Async functions can only be declared at the top level or inside a block",
-            .{},
-        );
-        if (is_generator) try parser.report(
-            .{ .start = start, .end = params_end },
-            "Generators can only be declared at the top level or inside a block",
-            .{},
-        );
-    }
-
     return try parser.tree.addNode(.{ .function = .{
         .type = function_type,
         .id = id,

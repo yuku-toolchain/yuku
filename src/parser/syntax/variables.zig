@@ -56,19 +56,6 @@ pub fn parseVariableDeclaration(
         .end = try parser.eatSemicolon(end) orelse return null,
     };
 
-    if (parser.context.single_statement and kind != .@"var") {
-        @branchHint(.unlikely);
-
-        try parser.report(
-            span,
-            try parser.fmt(
-                "'{s}' declarations can only be declared inside a block",
-                .{kind.toString()},
-            ),
-            .{ .help = "Wrap the declaration in a block" },
-        );
-    }
-
     return try parser.tree.addNode(.{ .variable_declaration = .{
         .declarators = try declarators.finish(),
         .kind = kind,

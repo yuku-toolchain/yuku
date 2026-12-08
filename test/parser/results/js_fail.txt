@@ -447,6 +447,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | if (false) ; else function* g() {  }
    |                   ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/01ece0ee24140743.js
 error: Expected an expression, but found ':'
@@ -915,11 +917,13 @@ error: Expected an expression, but found '...'
    |
 
 ✓ test/parser/suite/js/fail/03bfe1b6f1998591.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | for (var x of []) async function* g() {}
-   |                                         ^
+   |                   ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/03c232cd2f13f769.js
 error: Expected an expression, but found '>'
@@ -1192,8 +1196,10 @@ error: A rest element cannot have an initializer
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | for (var x in {}) async function f() {}
-   |                                        ^
+   |                   ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/0538a1a1f96b9380.js
 error: 'prop' is not a valid meta-property for keyword 'new'
@@ -2267,8 +2273,10 @@ error: 'try' is a reserved word and cannot be used as a binding identifier
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | with ({}) async function f() {}
-   |                                ^
+   |           ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/0b17251e0f69e77e.js
 error: 'yield' is a reserved word in generators and cannot be used as a binding identifier
@@ -2363,12 +2371,14 @@ error: Numeric separators are only allowed between two digits
 
 
 ✓ test/parser/suite/js/fail/0b9bdd3fe0ff0a7d.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | while (1) async function *foo(){}
+   |           ^^^^^^^^^^^^^^^^^^^^^
  2 | 
-   | ^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/0ba037b166a3ae18.js
 error: An identifier or keyword cannot immediately follow a numeric literal
@@ -2380,11 +2390,13 @@ error: An identifier or keyword cannot immediately follow a numeric literal
 
 
 ✓ test/parser/suite/js/fail/0bbe8b2e9320c1fd.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | for ( ; false; ) async function* g() {}
-   |                                        ^
+   |                  ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/0bca297cd2e3321d.js
 error: Unterminated string literal
@@ -4015,6 +4027,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | for ( ; false; ) function* g() {}
    |                  ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/13d4d25bf636331b.js
 error: A parenthesized assignment target must be a variable or a property access
@@ -4266,6 +4280,8 @@ error: Generators can only be declared at the top level or inside a block
    |           ^^^^^^^^^^^^^^^
  2 | 
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/1506874c079ae16b.js
 error: Expected an expression, but found '>'
@@ -4290,6 +4306,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | if (true) function* g() {  } else function* _g() {}
    |           ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/15297306572fa928.module.js
 error: Expected ';' after the statement, but found 'as'
@@ -6881,8 +6899,10 @@ error: Numeric separators are only allowed between two digits
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | do async function f() {} while (false)
-   |                          ^^^^^
+   |    ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/23cfdb981427a6fa.js
 error: 'import' is a reserved word and cannot be used as an identifier
@@ -9297,6 +9317,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | if (true) function* g() {  }
    |           ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/2eb6ec46018f8102.js
 error: Expected ')' to close the parameter list, but found '='
@@ -10072,6 +10094,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | a: function* a(){}
    |    ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/32197c918114d761.module.js
 error: Expected a declaration after 'export', but found 'defer'
@@ -10384,9 +10408,11 @@ error: Expected ';' after the class field, but found ':'
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | l: async function f() {} let f;
-   |                          ^^^
+   |    ^^^^^^^^^^^^^^^^^^
  2 | { l: async function g() {} let g; }
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/33c0166e3328813a.js
 error: Class constructor may not be an accessor
@@ -12173,11 +12199,13 @@ error: Expected ';' after the statement, but found 'import'
 
 
 ✓ test/parser/suite/js/fail/3d930bc641486c73.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | label: async function* g() {}
-   |                              ^
+   |        ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/3da656dc7caf5539.js
 error: Invalid character at the start of an identifier
@@ -14849,6 +14877,8 @@ error: Generators can only be declared at the top level or inside a block
    |        ^^^^^^^^^^^^^^^
  2 | 
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/4d1c9369660b4f27.js
 error: A 'return' statement can only be used within a function body
@@ -15361,11 +15391,13 @@ error: Expected a class member name, but found '=>'
 
 
 ✓ test/parser/suite/js/fail/4fa5c25172f6fab6.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | if (false) ; else async function* f() {  }
-   |                                           ^
+   |                   ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/4fa69afae656788a.js
 error: Invalid character at the start of an identifier
@@ -17137,11 +17169,13 @@ error: 'const' declarations can only be declared inside a block
 
 
 ✓ test/parser/suite/js/fail/596c08e471657a13.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | for (var x in {}) async function* g() {}
-   |                                         ^
+   |                   ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/596e505f25f7f490.js
 error: A rest element cannot have an initializer
@@ -17183,8 +17217,10 @@ error: A parenthesized assignment target must be a variable or a property access
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | while (false) async function f() {}
-   |                                    ^
+   |               ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/59bbe8c29f3340e5.js
 error: Expected an expression, but found '>'
@@ -17985,6 +18021,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | if (true) function* g() {  } else ;
    |           ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/5e175e9135104edb.js
 error: The left-hand side of an assignment expression may not be an optional property access
@@ -19443,8 +19481,10 @@ error: Expected ';' after the statement, but found 'do'
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | if (true) async function f() {  } else async function _f() {}
-   |                                   ^^^^
+   |           ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/656975172485961f.js
 error: Invalid character at the start of an identifier
@@ -21506,6 +21546,8 @@ error: Generators can only be declared at the top level or inside a block
    |      ^^^^^^^^^^^^^^^
  2 | 
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/70aa11a41eb4f1ab.js
 error: Unterminated string literal
@@ -23410,8 +23452,10 @@ error: An identifier or keyword cannot immediately follow a numeric literal
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | for (var x of []) async function f() {}
-   |                                        ^
+   |                   ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/7a7b21ad6aa93148.js
 error: Unterminated string literal
@@ -25545,8 +25589,10 @@ error: Expected ',' or '}' in the object, but found '+'
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | for ( ; false; ) async function f() {}
-   |                                       ^
+   |                  ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/86037d5cd9bd043f.js
 error: Expected an expression, but found '>'
@@ -27068,8 +27114,10 @@ error: Expected an expression, but found ';'
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | if (true) async function f() {  } else ;
-   |                                   ^^^^
+   |           ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/8dd51becc0082214.js
 error: Expected an expression, but found '>'
@@ -27684,11 +27732,13 @@ error: Expected ';' after the statement, but found '||'
 
 
 ✓ test/parser/suite/js/fail/91def8b39532eb0d.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | with ({}) async function* g() {}
-   |                                 ^
+   |           ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/91dfd2f9660acf9c.js
 error: A parenthesized assignment target must be a variable or a property access
@@ -28113,8 +28163,10 @@ error: Unterminated string literal
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | label: async function f() {}
-   |                             ^
+   |        ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/943221e73f0d3c7f.js
 error: Keywords cannot contain escape characters
@@ -28153,6 +28205,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | label: function* a(){}
    |        ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/94535dc25ef762ee.js
 error: Invalid Unicode escape sequence
@@ -30117,6 +30171,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | for (var x of []) function* g() {}
    |                   ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/9f066d6c419cb2cb.js
 error: An identifier or keyword cannot immediately follow a numeric literal
@@ -30433,9 +30489,11 @@ error: 'super' is a reserved word and cannot be used as a binding identifier
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | foo: async function bar() {}
+   |      ^^^^^^^^^^^^^^^^^^^^
  2 | 
-   | ^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/a052fa364ad4251c.js
 error: A parenthesized assignment target must be a variable or a property access
@@ -30512,6 +30570,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | for (var x in {}) function* g() {}
    |                   ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/a0998570a3bf9869.js
 error: Invalid escape sequence in an untagged template literal
@@ -35273,8 +35333,10 @@ error: A rest element cannot have an initializer
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | if (false) ; else async function f() {  }
-   |                                          ^
+   |                   ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/b9d27f46be458baa.js
 error: Expected an expression, but found '>'
@@ -36748,11 +36810,13 @@ error: Expected ')' after the loop update, but found ';'
    |
 
 ✓ test/parser/suite/js/fail/c18c399490949dbc.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | if (true) async function* f() {  }
-   |                                   ^
+   |           ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/c18d123c14715bcb.js
 error: 'import' is a reserved word and cannot be used as an identifier
@@ -38696,11 +38760,13 @@ error: 'sync' is not a valid meta-property for keyword 'import'
 
 
 ✓ test/parser/suite/js/fail/cd9f5706aa63ce29.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | do async function* g() {} while (false)
-   |                           ^^^^^
+   |    ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/cdaa5942ed7dc51f.js
 error: A rest element must be last in a destructuring pattern
@@ -39124,8 +39190,10 @@ error: Expected ';' after the statement, but found 'do'
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | if (true) async function f() {  }
-   |                                  ^
+   |           ^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/d008c8cd68d4446e.js
 error: Invalid character in an identifier
@@ -41581,6 +41649,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | while (false) function* g() {}
    |               ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/dcdc6f42d4d981d6.js
 error: Expected '(' after 'if', but found '.'
@@ -41724,8 +41794,10 @@ error: Line terminators are not allowed in regular expression literals
 error: Async functions can only be declared at the top level or inside a block
    |
  1 | while (1) async function foo(){}
-   |                                 ^
+   |           ^^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/dd96e1c3ed6df781.js
 error: 'import' is a reserved word and cannot be used as an identifier
@@ -42849,11 +42921,13 @@ error: Expected ';' after the statement, but found 'x'
 
 
 ✓ test/parser/suite/js/fail/e48104e69a5da1e3.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | while (false) async function* g() {}
-   |                                     ^
+   |               ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/e48b5ac53cbbb1be.js
 error: An identifier or keyword cannot immediately follow a numeric literal
@@ -42915,11 +42989,13 @@ error: Expected an expression, but found ')'
    |
 
 ✓ test/parser/suite/js/fail/e4b35b11b505fc65.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | if (true) async function* f() {  } else async function* _f() {}
-   |                                    ^^^^
+   |           ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/e4b42b8e20501fcc.js
 error: Expected a property name, but found ','
@@ -43527,11 +43603,13 @@ error: Expected ';' after the statement, but found 'S'
 
 
 ✓ test/parser/suite/js/fail/e82872eefff483c8.js
-error: Async functions can only be declared at the top level or inside a block
+error: Async generators can only be declared at the top level or inside a block
    |
  1 | if (true) async function* f() {  } else ;
-   |                                    ^^^^
+   |           ^^^^^^^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/e834f814b6496422.js
 error: Expected ';' after the class field, but found 'y'
@@ -43823,6 +43901,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | with ({}) function* g() {}
    |           ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/e971cd48e285a8db.js
 error: 'yield' is a reserved word in generators and cannot be used as a binding identifier
@@ -46725,6 +46805,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | do function* g() {} while (false)
    |    ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/f8e9a6170510eaa9.js
 error: 'in' is a reserved word and cannot be used as an identifier
@@ -47631,6 +47713,8 @@ error: Generators can only be declared at the top level or inside a block
  1 | label: function* g() {}
    |        ^^^^^^^^^^^^^
    |
+   = help: Wrap the declaration in a block
+
 
 ✓ test/parser/suite/js/fail/fd04d9b0c9dafefd.module.js
 error: Expected ';' after the statement, but found 'as'

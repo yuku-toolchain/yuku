@@ -1,8 +1,8 @@
 test/parser/misc/js/semantic
 ============================
-Passed:       11/11 (100.00%)
+Passed:       12/12 (100.00%)
 Failed:       0
-AST mismatch: 0/11
+AST mismatch: 0/12
 
 ✓ test/parser/misc/js/semantic/duplicate-parameters-methods-arrows.js
 error: Duplicate identifier 'a'
@@ -104,6 +104,17 @@ error: Duplicate identifier 'a'
  3 | import { b } from "m";
    |
    = help: Rename or remove this declaration of 'a'
+
+
+✓ test/parser/misc/js/semantic/single-statement-declarations.js
+error: Async functions can only be declared at the top level or inside a block
+   |
+ 8 | 
+ 9 | if (x) async function h() { a; }
+   |        ^^^^^^^^^^^^^^^^^^
+10 | while (x) async function i() {}
+   |
+   = help: Wrap the declaration in a block
 
 
 ✓ test/parser/misc/js/semantic/super-in-class-field-key.js

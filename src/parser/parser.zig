@@ -38,7 +38,6 @@ pub const Context = packed struct {
     await: bool = false,
     /// `[Return]`
     @"return": bool = false,
-    single_statement: bool = false,
     directive_prologue: bool = false,
 };
 
@@ -151,7 +150,7 @@ pub const Parser = struct {
         defer body.deinit();
 
         while (!self.at(.eof) and self.current_token.tag != terminator) {
-            if (try statements.parseStatement(self, .{ .body = kind })) |statement| {
+            if (try statements.parseStatement(self, kind)) |statement| {
                 try body.append(statement);
             } else {
                 try self.recover(terminator);
