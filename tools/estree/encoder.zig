@@ -188,6 +188,19 @@ const runtime = decoder.js(
     \\  grown.set(array);
     \\  return grown;
     \\}
+    \\function _slot() {
+    \\  const i = _count++, b = i * WORDS;
+    \\  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
+    \\  return i;
+    \\}
+    \\function _finish(n, i, start, end, comments) {
+    \\  const u = _u32, b = i * WORDS;
+    \\  if (start >= 0 && end >= start) { u[b + #PackedNode.span_start] = start; u[b + #PackedNode.span_end] = end; }
+    \\  else { u[b + #PackedNode.span_start] = 0; u[b + #PackedNode.span_end] = 0; }
+    \\  if (comments !== undefined) _comment(n, i);
+    \\  if (_objects !== null) _objects[i] = n;
+    \\  return i;
+    \\}
     \\function _comment(n, i) {
     \\  const list = n.comments;
     \\  if (list === null || list.length === 0) return;
@@ -422,8 +435,7 @@ const runtime = decoder.js(
     \\      _extras[j++] = index;
     \\    }
     \\  }
-    \\  const i = _writeDialect(kind, first, len, ""), b = i * WORDS, u = _u32;
-    \\#finish  return i;
+    \\  return _finish(n, _writeDialect(kind, first, len, ""), n.start, n.end, n.comments);
     \\}
     \\function _part(n, key, v, d) {
     \\  if (v === null || v === undefined) return -1;
@@ -432,9 +444,7 @@ const runtime = decoder.js(
     \\  return _writeDialect(_dialect.text, 0, 0, v);
     \\}
     \\function _writeDialect(kind, start, len, text) {
-    \\  const i = _count++, b = i * WORDS;
-    \\  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-    \\  const u = _u32;
+    \\  const i = _slot(), b = i * WORDS, u = _u32;
     \\  u[b] = DIALECT | (kind << 16);
     \\  u[b + #children] = start; u[b + #children + 1] = len;
     \\  u[b + #text] = _poolLen; _pool(text); u[b + #text + 1] = _poolLen;
@@ -443,20 +453,10 @@ const runtime = decoder.js(
     \\}
     \\
 , .{
-    .finish = finish,
     .dialect = @backingInt(ast.NodeTag.dialect),
     .children = rt.layout(ast.Dialect, 1).slot + decoder.slots_word,
     .text = rt.layout(ast.Dialect, 2).slot + decoder.slots_word,
 });
-
-const finish = decoder.js(
-    \\  const start = n.start, end = n.end;
-    \\  if (start >= 0 && end >= start) { u[b + #PackedNode.span_start] = start; u[b + #PackedNode.span_end] = end; }
-    \\  else { u[b + #PackedNode.span_start] = 0; u[b + #PackedNode.span_end] = 0; }
-    \\  if (n.comments !== undefined) _comment(n, i);
-    \\  if (_objects !== null) _objects[i] = n;
-    \\
-, .{});
 
 fn writeEncoder(w: *Writer, comptime tag: []const u8, comptime index: usize) !void {
     @setEvalBranchQuota(1_000_000);
@@ -487,9 +487,7 @@ fn writeEncoder(w: *Writer, comptime tag: []const u8, comptime index: usize) !vo
         }
     }
     try w.print(
-        \\  const i = _count++, b = i * WORDS;
-        \\  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-        \\  const u = _u32;
+        \\  const i = _slot(), b = i * WORDS, u = _u32;
         \\  u[b] = {d}
     , .{index});
     inline for (info.field_names, info.field_types, 0..) |name, Field, i| {
@@ -532,11 +530,10 @@ fn writeEncoder(w: *Writer, comptime tag: []const u8, comptime index: usize) !vo
             , .{ .slot = slot, .end = slot + 1, .source = comptime sourceOf(tag, name, encode) });
         }
     }
-    if (!synthetic) {
-        try w.writeAll(finish);
-        if (encode.after.len != 0) try w.writeAll("  " ++ encode.after ++ "\n");
-    }
-    try w.writeAll("  return i;\n}\n");
+    if (synthetic) return w.writeAll("  return i;\n}\n");
+    const finish = "_finish(n, i, n.start, n.end, n.comments)";
+    if (encode.after.len == 0) return w.writeAll("  return " ++ finish ++ ";\n}\n");
+    try w.writeAll("  " ++ finish ++ ";\n  " ++ encode.after ++ "\n  return i;\n}\n");
 }
 
 fn overrideOf(comptime encode: decoder.Encode, comptime name: []const u8) ?decoder.Override {
