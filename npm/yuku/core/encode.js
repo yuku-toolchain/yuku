@@ -91,6 +91,19 @@ function _grow(array, needed) {
   grown.set(array);
   return grown;
 }
+function _slot() {
+  const i = _count++, b = i * WORDS;
+  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
+  return i;
+}
+function _finish(n, i, start, end, comments) {
+  const u = _u32, b = i * WORDS;
+  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
+  else { u[b + 10] = 0; u[b + 11] = 0; }
+  if (comments !== undefined) _comment(n, i);
+  if (_objects !== null) _objects[i] = n;
+  return i;
+}
 function _comment(n, i) {
   const list = n.comments;
   if (list === null || list.length === 0) return;
@@ -325,13 +338,7 @@ function _dialectNode(n, kind, d) {
       _extras[j++] = index;
     }
   }
-  const i = _writeDialect(kind, first, len, ""), b = i * WORDS, u = _u32;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, _writeDialect(kind, first, len, ""), n.start, n.end, n.comments);
 }
 function _part(n, key, v, d) {
   if (v === null || v === undefined) return -1;
@@ -340,9 +347,7 @@ function _part(n, key, v, d) {
   return _writeDialect(_dialect.text, 0, 0, v);
 }
 function _writeDialect(kind, start, len, text) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = DIALECT | (kind << 16);
   u[b + 1] = start; u[b + 1 + 1] = len;
   u[b + 3] = _poolLen; _pool(text); u[b + 3 + 1] = _poolLen;
@@ -351,33 +356,19 @@ function _writeDialect(kind, start, len, text) {
 }
 function _SequenceExpression(n, ctx, d) {
   const f0 = _list(n.expressions, ANY, -1, null, n, "expressions", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 0;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ParenthesizedExpression(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 1;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ArrowFunctionExpression(n, ctx, d) {
   const v2 = n.typeParameters;
@@ -390,20 +381,13 @@ function _ArrowFunctionExpression(n, ctx, d) {
   const v5 = n.body;
   const f5 = v5 == null ? _missing(n, "body")
     : typeof v5 === "object" ? _node(v5, BODY, d + 1) : _foreign(n, "body", v5, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 2 | ((n.expression === true) << 16) | ((n.async === true) << 17);
   u[b + 1] = f2;
   u[b + 2] = f3;
   u[b + 3] = f4;
   u[b + 4] = f5;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _Function(n, ctx, d) {
   const v1 = n.id;
@@ -419,63 +403,38 @@ function _Function(n, ctx, d) {
   const v5 = n.body;
   const f5 = v5 == null ? -1
     : (v5.type === "BlockStatement") ? _FunctionBody(v5, BODY, d) : _foreign(n, "body", v5, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 3 | ((_enum(FUNCTION_TYPES, n.type, -1, n, "type")) << 16) | ((n.generator === true) << 18) | ((n.async === true) << 19) | ((n.declare === true) << 20);
   u[b + 1] = f1;
   u[b + 2] = f2;
   u[b + 3] = f3;
   u[b + 4] = f4;
   u[b + 5] = f5;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _FunctionBody(n, ctx, d) {
   const f0 = _list(n.body, ANY, -1, null, n, "body", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 4;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BlockStatement(n, ctx, d) {
   const f0 = _list(n.body, ANY, -1, null, n, "body", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 5;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _writeFormalParameters(items, items_len, rest, kind) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 6 | ((kind) << 16);
   u[b + 1] = items; u[b + 2] = items_len;
   u[b + 3] = rest;
   return i;
 }
 function _writeFormalParameter(pattern) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 7;
   u[b + 1] = pattern;
   return i;
@@ -487,18 +446,11 @@ function _BinaryExpression(n, ctx, d) {
   const v1 = n.right;
   const f1 = v1 == null ? _missing(n, "right")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "right", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 8 | ((_enum(BINARY_OPS, n.operator, -1, n, "operator")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _LogicalExpression(n, ctx, d) {
   const v0 = n.left;
@@ -507,18 +459,11 @@ function _LogicalExpression(n, ctx, d) {
   const v1 = n.right;
   const f1 = v1 == null ? _missing(n, "right")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "right", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 9 | ((_enum(LOGICAL_OPS, n.operator, -1, n, "operator")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ConditionalExpression(n, ctx, d) {
   const v0 = n.test;
@@ -530,51 +475,30 @@ function _ConditionalExpression(n, ctx, d) {
   const v2 = n.alternate;
   const f2 = v2 == null ? _missing(n, "alternate")
     : typeof v2 === "object" ? _node(v2, ANY, d + 1) : _foreign(n, "alternate", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 10;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _UnaryExpression(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? _missing(n, "argument")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 11 | ((_enum(UNARY_OPS, n.operator, -1, n, "operator")) << 16);
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _UpdateExpression(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? _missing(n, "argument")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 12 | ((_enum(UPDATE_OPS, n.operator, -1, n, "operator")) << 16) | ((n.prefix === true) << 17);
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _AssignmentExpression(n, ctx, d) {
   const v0 = n.left;
@@ -583,62 +507,34 @@ function _AssignmentExpression(n, ctx, d) {
   const v1 = n.right;
   const f1 = v1 == null ? _missing(n, "right")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "right", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 13 | ((_enum(ASSIGNMENT_OPS, n.operator, -1, n, "operator")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ArrayExpression(n, ctx, d) {
   const f0 = _holes(n.elements, ANY, -1, n, "elements", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 14;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ObjectExpression(n, ctx, d) {
   const f0 = _list(n.properties, ANY, -1, MASK_17_16, n, "properties", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 15;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _SpreadElement(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? _missing(n, "argument")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 16;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ObjectProperty(n, ctx, d) {
   const v0 = n.key;
@@ -647,18 +543,11 @@ function _ObjectProperty(n, ctx, d) {
   const v1 = n.value;
   const f1 = v1 == null ? _missing(n, "value")
     : typeof v1 === "object" ? _node(v1, n.method === true || n.kind === "get" || n.kind === "set" ? METHOD : ANY, d + 1) : _foreign(n, "value", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 17 | ((_enum(PROPERTY_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.method === true) << 18) | ((n.shorthand === true) << 19) | ((n.computed === true) << 20);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _MemberExpression(n, ctx, d) {
   const v0 = n.object;
@@ -667,18 +556,11 @@ function _MemberExpression(n, ctx, d) {
   const v1 = n.property;
   const f1 = v1 == null ? _missing(n, "property")
     : typeof v1 === "object" ? _node(v1, n.computed === true ? ANY : NAME, d + 1) : _foreign(n, "property", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 18 | ((n.computed === true) << 16) | ((n.optional === true) << 17);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _CallExpression(n, ctx, d) {
   const v0 = n.callee;
@@ -688,36 +570,22 @@ function _CallExpression(n, ctx, d) {
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
   const f2 = _list(n.arguments, ANY, -1, null, n, "arguments", d), l2 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 19 | ((n.optional === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2; u[b + 4] = l2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ChainExpression(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
   if (f0 >= 0 && MASK_18_19_150[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "expression", v0);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 20;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TaggedTemplateExpression(n, ctx, d) {
   const v0 = n.tag;
@@ -729,19 +597,12 @@ function _TaggedTemplateExpression(n, ctx, d) {
   const v2 = n.quasi;
   const f2 = v2 == null ? _missing(n, "quasi")
     : (v2.type === "TemplateLiteral") ? _TemplateLiteral(v2, ANY, d) : _foreign(n, "quasi", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 21;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _NewExpression(n, ctx, d) {
   const v0 = n.callee;
@@ -751,51 +612,30 @@ function _NewExpression(n, ctx, d) {
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
   const f2 = _list(n.arguments, ANY, -1, null, n, "arguments", d), l2 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 22;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2; u[b + 4] = l2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _AwaitExpression(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? _missing(n, "argument")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 23;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _YieldExpression(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? -1
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 24 | ((n.delegate === true) << 16);
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _MetaProperty(n, ctx, d) {
   const v0 = n.meta;
@@ -804,34 +644,20 @@ function _MetaProperty(n, ctx, d) {
   const v1 = n.property;
   const f1 = v1 == null ? _missing(n, "property")
     : (v1.type === "Identifier") ? _IdentifierName(v1, NAME, d) : _foreign(n, "property", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 25;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _Decorator(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 26;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _Class(n, ctx, d) {
   const f1 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l1 = _last;
@@ -851,9 +677,7 @@ function _Class(n, ctx, d) {
   const v7 = n.body;
   const f7 = v7 == null ? _missing(n, "body")
     : (v7.type === "ClassBody") ? _ClassBody(v7, ANY, d) : _foreign(n, "body", v7, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 27 | ((_enum(CLASS_TYPES, n.type, -1, n, "type")) << 16) | ((n.abstract === true) << 17) | ((n.declare === true) << 18);
   u[b + 1] = f1; u[b + 2] = l1;
   u[b + 3] = f2;
@@ -862,26 +686,14 @@ function _Class(n, ctx, d) {
   u[b + 6] = f5;
   u[b + 7] = f6; u[b + 8] = l6;
   u[b + 9] = f7;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ClassBody(n, ctx, d) {
   const f0 = _list(n.body, ANY, -1, MASK_29_30_31_133, n, "body", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 28;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _MethodDefinition(n, ctx, d) {
   const f0 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l0 = _last;
@@ -891,19 +703,12 @@ function _MethodDefinition(n, ctx, d) {
   const v2 = n.value;
   const f2 = v2 == null ? _missing(n, "value")
     : (v2.type === "FunctionDeclaration" || v2.type === "FunctionExpression" || v2.type === "TSDeclareFunction" || v2.type === "TSEmptyBodyFunctionExpression") ? _Function(v2, METHOD, d) : _foreign(n, "value", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 29 | ((_enum(METHOD_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.computed === true) << 18) | ((n.static === true) << 19) | ((n.override === true) << 20) | ((n.optional === true) << 21) | ((n.type === "TSAbstractMethodDefinition" === true) << 22) | ((_enum(ACCESSIBILITY, n.accessibility, 0, n, "accessibility")) << 23);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
   u[b + 4] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _PropertyDefinition(n, ctx, d) {
   const f0 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l0 = _last;
@@ -916,51 +721,28 @@ function _PropertyDefinition(n, ctx, d) {
   const v3 = n.value;
   const f3 = v3 == null ? -1
     : typeof v3 === "object" ? _node(v3, ANY, d + 1) : _foreign(n, "value", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 30 | ((n.computed === true) << 16) | ((n.static === true) << 17) | ((n.type === "AccessorProperty" || n.type === "TSAbstractAccessorProperty" === true) << 18) | ((n.declare === true) << 19) | ((n.override === true) << 20) | ((n.optional === true) << 21) | ((n.definite === true) << 22) | ((n.readonly === true) << 23) | ((n.type === "TSAbstractPropertyDefinition" || n.type === "TSAbstractAccessorProperty" === true) << 24) | ((_enum(ACCESSIBILITY, n.accessibility, 0, n, "accessibility")) << 25);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
   u[b + 4] = f2;
   u[b + 5] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _StaticBlock(n, ctx, d) {
   const f0 = _list(n.body, ANY, -1, null, n, "body", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 31;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _Super(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 32;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _StringLiteral(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 33;
   const s1 = n.value;
   if (typeof s1 !== "string") _wrong(n, "value", s1);
@@ -968,85 +750,43 @@ function _StringLiteral(n, ctx, d) {
   const s3 = typeof n.raw === "string" ? n.raw : "";
   if (typeof s3 !== "string") _wrong(n, "raw", s3);
   u[b + 3] = _poolLen; _pool(s3); u[b + 4] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _NumericLiteral(n, ctx, d) {
   const raw = _numericRaw(n);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 34 | ((_numericKind(raw)) << 16);
   const s1 = raw;
   if (typeof s1 !== "string") _wrong(n, "raw", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BigintLiteral(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 35;
   const s1 = _bigintRaw(n);
   if (typeof s1 !== "string") _wrong(n, "raw", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BooleanLiteral(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 36 | ((n.value === true) << 16);
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _NullLiteral(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 37;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ThisExpression(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 38;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _RegexpLiteral(n, ctx, d) {
   const regex = _object(n, "regex");
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 39;
   const s1 = regex.pattern;
   if (typeof s1 !== "string") _wrong(n, "pattern", s1);
@@ -1054,34 +794,20 @@ function _RegexpLiteral(n, ctx, d) {
   const s3 = _regexFlags(n, regex);
   if (typeof s3 !== "string") _wrong(n, "flags", s3);
   u[b + 3] = _poolLen; _pool(s3); u[b + 4] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TemplateLiteral(n, ctx, d) {
   const f0 = _listOf(n.quasis, "TemplateElement", _TemplateElement, ANY, -1, n, "quasis", d), l0 = _last;
   const f1 = _list(n.expressions, ANY, -1, null, n, "expressions", d), l1 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 40;
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1; u[b + 4] = l1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TemplateElement(n, ctx, d) {
   const value = _object(n, "value");
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 41 | ((n.tail === true) << 16) | ((value.cooked === null === true) << 17);
   const s1 = typeof value.cooked === "string" ? value.cooked : "";
   if (typeof s1 !== "string") _wrong(n, "cooked", s1);
@@ -1089,110 +815,64 @@ function _TemplateElement(n, ctx, d) {
   const s3 = typeof value.raw === "string" ? value.raw : "";
   if (typeof s3 !== "string") _wrong(n, "raw", s3);
   u[b + 3] = _poolLen; _pool(s3); u[b + 4] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
+  _finish(n, i, n.start, n.end, n.comments);
   if (_ts) _templateSpan(u, b, n.tail === true);
   return i;
 }
 function _IdentifierReference(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 42;
   const s1 = n.name;
   if (typeof s1 !== "string") _wrong(n, "name", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _PrivateIdentifier(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 43;
   const s1 = n.name;
   if (typeof s1 !== "string") _wrong(n, "name", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BindingIdentifier(n, ctx, d) {
   const f1 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l1 = _last;
   const v2 = n.typeAnnotation;
   const f2 = v2 == null ? -1
     : (v2.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v2, ANY, d) : _foreign(n, "typeAnnotation", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 44 | ((n.optional === true) << 16);
   const s1 = n.name;
   if (typeof s1 !== "string") _wrong(n, "name", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
   u[b + 3] = f1; u[b + 4] = l1;
   u[b + 5] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _IdentifierName(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 45;
   const s1 = n.name;
   if (typeof s1 !== "string") _wrong(n, "name", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _LabelIdentifier(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 46;
   const s1 = n.name;
   if (typeof s1 !== "string") _wrong(n, "name", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ExpressionStatement(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 47;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _IfStatement(n, ctx, d) {
   const v0 = n.test;
@@ -1204,55 +884,34 @@ function _IfStatement(n, ctx, d) {
   const v2 = n.alternate;
   const f2 = v2 == null ? -1
     : typeof v2 === "object" ? _node(v2, ANY, d + 1) : _foreign(n, "alternate", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 48;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _SwitchStatement(n, ctx, d) {
   const v0 = n.discriminant;
   const f0 = v0 == null ? _missing(n, "discriminant")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "discriminant", v0, d);
   const f1 = _listOf(n.cases, "SwitchCase", _SwitchCase, ANY, -1, n, "cases", d), l1 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 49;
   u[b + 1] = f0;
   u[b + 2] = f1; u[b + 3] = l1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _SwitchCase(n, ctx, d) {
   const v0 = n.test;
   const f0 = v0 == null ? -1
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "test", v0, d);
   const f1 = _list(n.consequent, ANY, -1, null, n, "consequent", d), l1 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 50;
   u[b + 1] = f0;
   u[b + 2] = f1; u[b + 3] = l1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ForStatement(n, ctx, d) {
   const v0 = n.init;
@@ -1267,20 +926,13 @@ function _ForStatement(n, ctx, d) {
   const v3 = n.body;
   const f3 = v3 == null ? _missing(n, "body")
     : typeof v3 === "object" ? _node(v3, ANY, d + 1) : _foreign(n, "body", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 51;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
   u[b + 4] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ForInStatement(n, ctx, d) {
   const v0 = n.left;
@@ -1292,19 +944,12 @@ function _ForInStatement(n, ctx, d) {
   const v2 = n.body;
   const f2 = v2 == null ? _missing(n, "body")
     : typeof v2 === "object" ? _node(v2, ANY, d + 1) : _foreign(n, "body", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 52;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ForOfStatement(n, ctx, d) {
   const v0 = n.left;
@@ -1316,19 +961,12 @@ function _ForOfStatement(n, ctx, d) {
   const v2 = n.body;
   const f2 = v2 == null ? _missing(n, "body")
     : typeof v2 === "object" ? _node(v2, ANY, d + 1) : _foreign(n, "body", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 53 | ((n.await === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _WhileStatement(n, ctx, d) {
   const v0 = n.test;
@@ -1337,18 +975,11 @@ function _WhileStatement(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? _missing(n, "body")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 54;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _DoWhileStatement(n, ctx, d) {
   const v0 = n.body;
@@ -1357,50 +988,29 @@ function _DoWhileStatement(n, ctx, d) {
   const v1 = n.test;
   const f1 = v1 == null ? _missing(n, "test")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "test", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 55;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BreakStatement(n, ctx, d) {
   const v0 = n.label;
   const f0 = v0 == null ? -1
     : (v0.type === "Identifier") ? _LabelIdentifier(v0, LABEL, d) : _foreign(n, "label", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 56;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ContinueStatement(n, ctx, d) {
   const v0 = n.label;
   const f0 = v0 == null ? -1
     : (v0.type === "Identifier") ? _LabelIdentifier(v0, LABEL, d) : _foreign(n, "label", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 57;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _LabeledStatement(n, ctx, d) {
   const v0 = n.label;
@@ -1409,18 +1019,11 @@ function _LabeledStatement(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? _missing(n, "body")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 58;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _WithStatement(n, ctx, d) {
   const v0 = n.object;
@@ -1429,50 +1032,29 @@ function _WithStatement(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? _missing(n, "body")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 59;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ReturnStatement(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? -1
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 60;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ThrowStatement(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? _missing(n, "argument")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 61;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TryStatement(n, ctx, d) {
   const v0 = n.block;
@@ -1484,19 +1066,12 @@ function _TryStatement(n, ctx, d) {
   const v2 = n.finalizer;
   const f2 = v2 == null ? -1
     : (v2.type === "BlockStatement") ? _BlockStatement(v2, ANY, d) : _foreign(n, "finalizer", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 62;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _CatchClause(n, ctx, d) {
   const v0 = n.param;
@@ -1505,56 +1080,28 @@ function _CatchClause(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? _missing(n, "body")
     : (v1.type === "BlockStatement") ? _BlockStatement(v1, ANY, d) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 63;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _DebuggerStatement(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 64;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _EmptyStatement(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 65;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _VariableDeclaration(n, ctx, d) {
   const f1 = _listOf(n.declarations, "VariableDeclarator", _VariableDeclarator, ANY, -1, n, "declarations", d), l1 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 66 | ((_enum(VAR_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.declare === true) << 19);
   u[b + 1] = f1; u[b + 2] = l1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _VariableDeclarator(n, ctx, d) {
   const v0 = n.id;
@@ -1563,37 +1110,23 @@ function _VariableDeclarator(n, ctx, d) {
   const v1 = n.init;
   const f1 = v1 == null ? -1
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "init", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 67 | ((n.definite === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _Directive(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : (v0.type === "Literal") ? _StringLiteral(v0, ANY, d) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 68;
   u[b + 1] = f0;
   const s2 = n.directive;
   if (typeof s2 !== "string") _wrong(n, "value", s2);
   u[b + 2] = _poolLen; _pool(s2); u[b + 3] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _AssignmentPattern(n, ctx, d) {
   const f0 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l0 = _last;
@@ -1606,20 +1139,13 @@ function _AssignmentPattern(n, ctx, d) {
   const v3 = n.right;
   const f3 = v3 == null ? _missing(n, "right")
     : typeof v3 === "object" ? _node(v3, ANY, d + 1) : _foreign(n, "right", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 69 | ((n.optional === true) << 16);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
   u[b + 4] = f2;
   u[b + 5] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BindingRestElement(n, ctx, d) {
   const f0 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l0 = _last;
@@ -1629,19 +1155,12 @@ function _BindingRestElement(n, ctx, d) {
   const v2 = n.typeAnnotation;
   const f2 = v2 == null ? -1
     : (v2.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v2, ANY, d) : _foreign(n, "typeAnnotation", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 70 | ((n.optional === true) << 16);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
   u[b + 4] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ArrayPattern(n, ctx, d) {
   const rest = _restOf(n.elements);
@@ -1653,20 +1172,13 @@ function _ArrayPattern(n, ctx, d) {
   const v3 = n.typeAnnotation;
   const f3 = v3 == null ? -1
     : (v3.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v3, ANY, d) : _foreign(n, "typeAnnotation", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 71 | ((n.optional === true) << 16);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1; u[b + 4] = l1;
   u[b + 5] = f2;
   u[b + 6] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ObjectPattern(n, ctx, d) {
   const rest = _restOf(n.properties);
@@ -1678,20 +1190,13 @@ function _ObjectPattern(n, ctx, d) {
   const v3 = n.typeAnnotation;
   const f3 = v3 == null ? -1
     : (v3.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v3, ANY, d) : _foreign(n, "typeAnnotation", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 72 | ((n.optional === true) << 16);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1; u[b + 4] = l1;
   u[b + 5] = f2;
   u[b + 6] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _BindingProperty(n, ctx, d) {
   const v0 = n.key;
@@ -1700,24 +1205,15 @@ function _BindingProperty(n, ctx, d) {
   const v1 = n.value;
   const f1 = v1 == null ? _missing(n, "value")
     : typeof v1 === "object" ? _node(v1, ctx, d + 1) : _foreign(n, "value", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 73 | ((n.shorthand === true) << 16) | ((n.computed === true) << 17);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _Program(n, ctx, d) {
   const f1 = _list(n.body, ANY, -1, null, n, "body", d), l1 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 74 | ((n.sourceType === "module" ? SOURCE_TYPES.module : SOURCE_TYPES.script) << 16) | ((n.hashbang != null) << 18);
   u[b + 1] = f1; u[b + 2] = l1;
   const h = n.hashbang;
@@ -1725,12 +1221,7 @@ function _Program(n, ctx, d) {
     if (typeof h.value !== "string") _wrong(n, "hashbang", h.value);
     u[b + 3] = _poolLen; _pool(h.value); u[b + 4] = _poolLen;
   }
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ImportExpression(n, ctx, d) {
   const v0 = n.source;
@@ -1739,18 +1230,11 @@ function _ImportExpression(n, ctx, d) {
   const v1 = n.options;
   const f1 = v1 == null ? -1
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "options", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 75 | ((_phase(n.phase, n)) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ImportDeclaration(n, ctx, d) {
   const f0 = _list(n.specifiers, ANY, -1, MASK_77_78_79, n, "specifiers", d), l0 = _last;
@@ -1758,19 +1242,12 @@ function _ImportDeclaration(n, ctx, d) {
   const f1 = v1 == null ? _missing(n, "source")
     : (v1.type === "Literal") ? _StringLiteral(v1, ANY, d) : _foreign(n, "source", v1, d);
   const f2 = _listOf(n.attributes, "ImportAttribute", _ImportAttribute, ANY, -1, n, "attributes", d), l2 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 76 | ((_phase(n.phase, n)) << 16) | ((_enum(IMPORT_EXPORT_KINDS, n.importKind, 0, n, "importKind")) << 18);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
   u[b + 4] = f2; u[b + 5] = l2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ImportSpecifier(n, ctx, d) {
   const v0 = n.imported;
@@ -1780,50 +1257,29 @@ function _ImportSpecifier(n, ctx, d) {
   const v1 = n.local;
   const f1 = v1 == null ? _missing(n, "local")
     : (v1.type === "Identifier") ? _BindingIdentifier(v1, BINDING, d) : _foreign(n, "local", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 77 | ((_enum(IMPORT_EXPORT_KINDS, n.importKind, 0, n, "importKind")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ImportDefaultSpecifier(n, ctx, d) {
   const v0 = n.local;
   const f0 = v0 == null ? _missing(n, "local")
     : (v0.type === "Identifier") ? _BindingIdentifier(v0, BINDING, d) : _foreign(n, "local", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 78;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ImportNamespaceSpecifier(n, ctx, d) {
   const v0 = n.local;
   const f0 = v0 == null ? _missing(n, "local")
     : (v0.type === "Identifier") ? _BindingIdentifier(v0, BINDING, d) : _foreign(n, "local", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 79;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ImportAttribute(n, ctx, d) {
   const v0 = n.key;
@@ -1833,18 +1289,11 @@ function _ImportAttribute(n, ctx, d) {
   const v1 = n.value;
   const f1 = v1 == null ? _missing(n, "value")
     : (v1.type === "Literal") ? _StringLiteral(v1, ANY, d) : _foreign(n, "value", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 80;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ExportNamedDeclaration(n, ctx, d) {
   const v0 = n.declaration;
@@ -1856,36 +1305,22 @@ function _ExportNamedDeclaration(n, ctx, d) {
   const f2 = v2 == null ? -1
     : (v2.type === "Literal") ? _StringLiteral(v2, ANY, d) : _foreign(n, "source", v2, d);
   const f3 = _listOf(n.attributes, "ImportAttribute", _ImportAttribute, ANY, -1, n, "attributes", d), l3 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 81 | ((_enum(IMPORT_EXPORT_KINDS, n.exportKind, 0, n, "exportKind")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1; u[b + 3] = l1;
   u[b + 4] = f2;
   u[b + 5] = f3; u[b + 6] = l3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ExportDefaultDeclaration(n, ctx, d) {
   const v0 = n.declaration;
   const f0 = v0 == null ? _missing(n, "declaration")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "declaration", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 82;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ExportAllDeclaration(n, ctx, d) {
   const v0 = n.exported;
@@ -1896,19 +1331,12 @@ function _ExportAllDeclaration(n, ctx, d) {
   const f1 = v1 == null ? _missing(n, "source")
     : (v1.type === "Literal") ? _StringLiteral(v1, ANY, d) : _foreign(n, "source", v1, d);
   const f2 = _listOf(n.attributes, "ImportAttribute", _ImportAttribute, ANY, -1, n, "attributes", d), l2 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 83 | ((_enum(IMPORT_EXPORT_KINDS, n.exportKind, 0, n, "exportKind")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2; u[b + 4] = l2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _ExportSpecifier(n, ctx, d) {
   const v0 = n.local;
@@ -1919,202 +1347,90 @@ function _ExportSpecifier(n, ctx, d) {
   const f1 = v1 == null ? _missing(n, "exported")
     : typeof v1 === "object" ? _node(v1, NAME, d + 1) : _foreign(n, "exported", v1, d);
   if (f1 >= 0 && MASK_45_33[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "exported", v1);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 84 | ((_enum(IMPORT_EXPORT_KINDS, n.exportKind, 0, n, "exportKind")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeAnnotation(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? _missing(n, "typeAnnotation")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 85;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSAnyKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 86;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSUnknownKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 87;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSNeverKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 88;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSVoidKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 89;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSNullKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 90;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSUndefinedKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 91;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSStringKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 92;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSNumberKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 93;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSBigintKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 94;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSBooleanKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 95;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSSymbolKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 96;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSObjectKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 97;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSIntrinsicKeyword(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 98;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSThisType(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 99;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeReference(n, ctx, d) {
   const v0 = n.typeName;
@@ -2124,18 +1440,11 @@ function _TSTypeReference(n, ctx, d) {
   const v1 = n.typeArguments;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 100;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSQualifiedName(n, ctx, d) {
   const v0 = n.left;
@@ -2144,18 +1453,11 @@ function _TSQualifiedName(n, ctx, d) {
   const v1 = n.right;
   const f1 = v1 == null ? _missing(n, "right")
     : (v1.type === "Identifier") ? _IdentifierName(v1, NAME, d) : _foreign(n, "right", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 101;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeQuery(n, ctx, d) {
   const v0 = n.exprName;
@@ -2164,18 +1466,11 @@ function _TSTypeQuery(n, ctx, d) {
   const v1 = n.typeArguments;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 102;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSImportType(n, ctx, d) {
   const v0 = n.source;
@@ -2191,20 +1486,13 @@ function _TSImportType(n, ctx, d) {
   const v3 = n.typeArguments;
   const f3 = v3 == null ? -1
     : (v3.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v3, ANY, d) : _foreign(n, "typeArguments", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 103;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
   u[b + 4] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeParameter(n, ctx, d) {
   const v0 = n.name;
@@ -2216,95 +1504,53 @@ function _TSTypeParameter(n, ctx, d) {
   const v2 = n.default;
   const f2 = v2 == null ? -1
     : typeof v2 === "object" ? _node(v2, ANY, d + 1) : _foreign(n, "default", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 104 | ((n.in === true) << 16) | ((n.out === true) << 17) | ((n.const === true) << 18);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeParameterDeclaration(n, ctx, d) {
   const f0 = _listOf(n.params, "TSTypeParameter", _TSTypeParameter, ANY, -1, n, "params", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 105;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeParameterInstantiation(n, ctx, d) {
   const f0 = _list(n.params, ANY, -1, null, n, "params", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 106;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSLiteralType(n, ctx, d) {
   const v0 = n.literal;
   const f0 = v0 == null ? _missing(n, "literal")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "literal", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 107;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTemplateLiteralType(n, ctx, d) {
   const f0 = _listOf(n.quasis, "TemplateElement", _TemplateElement, ANY, -1, n, "quasis", d), l0 = _last;
   const f1 = _list(n.types, ANY, -1, null, n, "types", d), l1 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 108;
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1; u[b + 4] = l1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSArrayType(n, ctx, d) {
   const v0 = n.elementType;
   const f0 = v0 == null ? _missing(n, "elementType")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "elementType", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 109;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSIndexedAccessType(n, ctx, d) {
   const v0 = n.objectType;
@@ -2313,32 +1559,18 @@ function _TSIndexedAccessType(n, ctx, d) {
   const v1 = n.indexType;
   const f1 = v1 == null ? _missing(n, "indexType")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "indexType", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 110;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTupleType(n, ctx, d) {
   const f0 = _list(n.elementTypes, ANY, -1, null, n, "elementTypes", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 111;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSNamedTupleMember(n, ctx, d) {
   const v0 = n.label;
@@ -2347,122 +1579,66 @@ function _TSNamedTupleMember(n, ctx, d) {
   const v1 = n.elementType;
   const f1 = v1 == null ? _missing(n, "elementType")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "elementType", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 112 | ((n.optional === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSOptionalType(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? _missing(n, "typeAnnotation")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 113;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSRestType(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? _missing(n, "typeAnnotation")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 114;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSJsdocNullableType(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? _missing(n, "typeAnnotation")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 115 | ((n.postfix === true) << 16);
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSJsdocNonNullableType(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? _missing(n, "typeAnnotation")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 116 | ((n.postfix === true) << 16);
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSJsdocUnknownType(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 117;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSUnionType(n, ctx, d) {
   const f0 = _list(n.types, ANY, -1, null, n, "types", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 118;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSIntersectionType(n, ctx, d) {
   const f0 = _list(n.types, ANY, -1, null, n, "types", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 119;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSConditionalType(n, ctx, d) {
   const v0 = n.checkType;
@@ -2477,68 +1653,40 @@ function _TSConditionalType(n, ctx, d) {
   const v3 = n.falseType;
   const f3 = v3 == null ? _missing(n, "falseType")
     : typeof v3 === "object" ? _node(v3, ANY, d + 1) : _foreign(n, "falseType", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 120;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
   u[b + 4] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSInferType(n, ctx, d) {
   const v0 = n.typeParameter;
   const f0 = v0 == null ? _missing(n, "typeParameter")
     : (v0.type === "TSTypeParameter") ? _TSTypeParameter(v0, ANY, d) : _foreign(n, "typeParameter", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 121;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeOperator(n, ctx, d) {
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? _missing(n, "typeAnnotation")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "typeAnnotation", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 122 | ((_enum(TS_TYPE_OPERATORS, n.operator, -1, n, "operator")) << 16);
   u[b + 1] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSParenthesizedType(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? _missing(n, "typeAnnotation")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 123;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSFunctionType(n, ctx, d) {
   const v0 = n.typeParameters;
@@ -2548,19 +1696,12 @@ function _TSFunctionType(n, ctx, d) {
   const v2 = n.returnType;
   const f2 = v2 == null ? _missing(n, "returnType")
     : (v2.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v2, ANY, d) : _foreign(n, "returnType", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 124;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSConstructorType(n, ctx, d) {
   const v0 = n.typeParameters;
@@ -2570,19 +1711,12 @@ function _TSConstructorType(n, ctx, d) {
   const v2 = n.returnType;
   const f2 = v2 == null ? _missing(n, "returnType")
     : (v2.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v2, ANY, d) : _foreign(n, "returnType", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 125 | ((n.abstract === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypePredicate(n, ctx, d) {
   const v0 = n.parameterName;
@@ -2592,32 +1726,18 @@ function _TSTypePredicate(n, ctx, d) {
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v1, ANY, d) : _foreign(n, "typeAnnotation", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 126 | ((n.asserts === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeLiteral(n, ctx, d) {
   const f0 = _list(n.members, ANY, -1, MASK_129_130_131_132_133, n, "members", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 127;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSMappedType(n, ctx, d) {
   const v0 = n.key;
@@ -2632,20 +1752,13 @@ function _TSMappedType(n, ctx, d) {
   const v3 = n.typeAnnotation;
   const f3 = v3 == null ? -1
     : typeof v3 === "object" ? _node(v3, ANY, d + 1) : _foreign(n, "typeAnnotation", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 128 | ((_modifier(n, "optional", false)) << 16) | ((_modifier(n, "readonly", null)) << 18);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
   u[b + 4] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSPropertySignature(n, ctx, d) {
   const v0 = n.key;
@@ -2654,18 +1767,11 @@ function _TSPropertySignature(n, ctx, d) {
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v1, ANY, d) : _foreign(n, "typeAnnotation", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 129 | ((n.computed === true) << 16) | ((n.optional === true) << 17) | ((n.readonly === true) << 18);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSMethodSignature(n, ctx, d) {
   const v0 = n.key;
@@ -2678,20 +1784,13 @@ function _TSMethodSignature(n, ctx, d) {
   const v3 = n.returnType;
   const f3 = v3 == null ? -1
     : (v3.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v3, ANY, d) : _foreign(n, "returnType", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 130 | ((_enum(TS_METHOD_SIGNATURE_KINDS, n.kind, 0, n, "kind")) << 16) | ((n.computed === true) << 18) | ((n.optional === true) << 19);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
   u[b + 4] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSCallSignatureDeclaration(n, ctx, d) {
   const v0 = n.typeParameters;
@@ -2701,19 +1800,12 @@ function _TSCallSignatureDeclaration(n, ctx, d) {
   const v2 = n.returnType;
   const f2 = v2 == null ? -1
     : (v2.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v2, ANY, d) : _foreign(n, "returnType", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 131;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSConstructSignatureDeclaration(n, ctx, d) {
   const v0 = n.typeParameters;
@@ -2723,37 +1815,23 @@ function _TSConstructSignatureDeclaration(n, ctx, d) {
   const v2 = n.returnType;
   const f2 = v2 == null ? -1
     : (v2.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v2, ANY, d) : _foreign(n, "returnType", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 132;
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSIndexSignature(n, ctx, d) {
   const f0 = _listOf(n.parameters, "Identifier", _BindingIdentifier, BINDING, -1, n, "parameters", d), l0 = _last;
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? _missing(n, "typeAnnotation")
     : (v1.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v1, ANY, d) : _foreign(n, "typeAnnotation", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 133 | ((n.readonly === true) << 16) | ((n.static === true) << 17);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeAliasDeclaration(n, ctx, d) {
   const v0 = n.id;
@@ -2765,19 +1843,12 @@ function _TSTypeAliasDeclaration(n, ctx, d) {
   const v2 = n.typeAnnotation;
   const f2 = v2 == null ? _missing(n, "typeAnnotation")
     : typeof v2 === "object" ? _node(v2, ANY, d + 1) : _foreign(n, "typeAnnotation", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 134 | ((n.declare === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSInterfaceDeclaration(n, ctx, d) {
   const v0 = n.id;
@@ -2790,34 +1861,20 @@ function _TSInterfaceDeclaration(n, ctx, d) {
   const v3 = n.body;
   const f3 = v3 == null ? _missing(n, "body")
     : (v3.type === "TSInterfaceBody") ? _TSInterfaceBody(v3, ANY, d) : _foreign(n, "body", v3, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 135 | ((n.declare === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2; u[b + 4] = l2;
   u[b + 5] = f3;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSInterfaceBody(n, ctx, d) {
   const f0 = _list(n.body, ANY, -1, MASK_129_130_131_132_133, n, "body", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 136;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSInterfaceHeritage(n, ctx, d) {
   const v0 = n.expression;
@@ -2826,18 +1883,11 @@ function _TSInterfaceHeritage(n, ctx, d) {
   const v1 = n.typeArguments;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 137;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSClassImplements(n, ctx, d) {
   const v0 = n.expression;
@@ -2846,18 +1896,11 @@ function _TSClassImplements(n, ctx, d) {
   const v1 = n.typeArguments;
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 138;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSEnumDeclaration(n, ctx, d) {
   const v0 = n.id;
@@ -2866,32 +1909,18 @@ function _TSEnumDeclaration(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? _missing(n, "body")
     : (v1.type === "TSEnumBody") ? _TSEnumBody(v1, ANY, d) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 139 | ((n.const === true) << 16) | ((n.declare === true) << 17);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSEnumBody(n, ctx, d) {
   const f0 = _listOf(n.members, "TSEnumMember", _TSEnumMember, ANY, -1, n, "members", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 140;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSEnumMember(n, ctx, d) {
   const v0 = n.id;
@@ -2901,18 +1930,11 @@ function _TSEnumMember(n, ctx, d) {
   const v1 = n.initializer;
   const f1 = v1 == null ? -1
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "initializer", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 141 | ((n.computed === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSModuleDeclaration(n, ctx, d) {
   const v0 = n.id;
@@ -2922,32 +1944,18 @@ function _TSModuleDeclaration(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? -1
     : (v1.type === "TSModuleBlock") ? _TSModuleBlock(v1, ANY, d) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 142 | ((_enum(TS_MODULE_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.declare === true) << 17);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSModuleBlock(n, ctx, d) {
   const f0 = _list(n.body, ANY, -1, null, n, "body", d), l0 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 143;
   u[b + 1] = f0; u[b + 2] = l0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSGlobalDeclaration(n, ctx, d) {
   const v0 = n.id;
@@ -2956,18 +1964,11 @@ function _TSGlobalDeclaration(n, ctx, d) {
   const v1 = n.body;
   const f1 = v1 == null ? _missing(n, "body")
     : (v1.type === "TSModuleBlock") ? _TSModuleBlock(v1, ANY, d) : _foreign(n, "body", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 144 | ((n.declare === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSParameterProperty(n, ctx, d) {
   const f0 = _listOf(n.decorators, "Decorator", _Decorator, ANY, -1, n, "decorators", d), l0 = _last;
@@ -2975,34 +1976,20 @@ function _TSParameterProperty(n, ctx, d) {
   const f1 = v1 == null ? _missing(n, "parameter")
     : typeof v1 === "object" ? _node(v1, BINDING, d + 1) : _foreign(n, "parameter", v1, d);
   if (f1 >= 0 && MASK_44_69[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "parameter", v1);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 145 | ((n.override === true) << 16) | ((n.readonly === true) << 17) | ((_enum(ACCESSIBILITY, n.accessibility, 0, n, "accessibility")) << 18);
   u[b + 1] = f0; u[b + 2] = l0;
   u[b + 3] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSThisParameter(n, ctx, d) {
   const v0 = n.typeAnnotation;
   const f0 = v0 == null ? -1
     : (v0.type === "TSTypeAnnotation") ? _TSTypeAnnotation(v0, ANY, d) : _foreign(n, "typeAnnotation", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 146;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSAsExpression(n, ctx, d) {
   const v0 = n.expression;
@@ -3011,18 +1998,11 @@ function _TSAsExpression(n, ctx, d) {
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? _missing(n, "typeAnnotation")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "typeAnnotation", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 147;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSSatisfiesExpression(n, ctx, d) {
   const v0 = n.expression;
@@ -3031,18 +2011,11 @@ function _TSSatisfiesExpression(n, ctx, d) {
   const v1 = n.typeAnnotation;
   const f1 = v1 == null ? _missing(n, "typeAnnotation")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "typeAnnotation", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 148;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSTypeAssertion(n, ctx, d) {
   const v0 = n.typeAnnotation;
@@ -3051,34 +2024,20 @@ function _TSTypeAssertion(n, ctx, d) {
   const v1 = n.expression;
   const f1 = v1 == null ? _missing(n, "expression")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "expression", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 149;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSNonNullExpression(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 150;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSInstantiationExpression(n, ctx, d) {
   const v0 = n.expression;
@@ -3087,50 +2046,29 @@ function _TSInstantiationExpression(n, ctx, d) {
   const v1 = n.typeArguments;
   const f1 = v1 == null ? _missing(n, "typeArguments")
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 151;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSExportAssignment(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 152;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSNamespaceExportDeclaration(n, ctx, d) {
   const v0 = n.id;
   const f0 = v0 == null ? _missing(n, "id")
     : (v0.type === "Identifier") ? _IdentifierName(v0, NAME, d) : _foreign(n, "id", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 153;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSImportEqualsDeclaration(n, ctx, d) {
   const v0 = n.id;
@@ -3140,34 +2078,20 @@ function _TSImportEqualsDeclaration(n, ctx, d) {
   const f1 = v1 == null ? _missing(n, "moduleReference")
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "moduleReference", v1, d);
   if (f1 >= 0 && MASK_155_42_101[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "moduleReference", v1);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 154 | ((_enum(IMPORT_EXPORT_KINDS, n.importKind, 0, n, "importKind")) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _TSExternalModuleReference(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : (v0.type === "Literal") ? _StringLiteral(v0, ANY, d) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 155;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXElement(n, ctx, d) {
   const v0 = n.openingElement;
@@ -3177,19 +2101,12 @@ function _JSXElement(n, ctx, d) {
   const v2 = n.closingElement;
   const f2 = v2 == null ? -1
     : (v2.type === "JSXClosingElement") ? _JSXClosingElement(v2, ANY, d) : _foreign(n, "closingElement", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 156;
   u[b + 1] = f0;
   u[b + 2] = f1; u[b + 3] = l1;
   u[b + 4] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXOpeningElement(n, ctx, d) {
   const v0 = n.name;
@@ -3200,36 +2117,22 @@ function _JSXOpeningElement(n, ctx, d) {
   const f1 = v1 == null ? -1
     : (v1.type === "TSTypeParameterInstantiation") ? _TSTypeParameterInstantiation(v1, ANY, d) : _foreign(n, "typeArguments", v1, d);
   const f2 = _list(n.attributes, ANY, -1, MASK_165_166, n, "attributes", d), l2 = _last;
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 157 | ((n.selfClosing === true) << 16);
   u[b + 1] = f0;
   u[b + 2] = f1;
   u[b + 3] = f2; u[b + 4] = l2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXClosingElement(n, ctx, d) {
   const v0 = n.name;
   const f0 = v0 == null ? _missing(n, "name")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "name", v0, d);
   if (f0 >= 0 && MASK_162_163_164[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "name", v0);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 158;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXFragment(n, ctx, d) {
   const v0 = n.openingFragment;
@@ -3239,58 +2142,30 @@ function _JSXFragment(n, ctx, d) {
   const v2 = n.closingFragment;
   const f2 = v2 == null ? _missing(n, "closingFragment")
     : (v2.type === "JSXClosingFragment") ? _JSXClosingFragment(v2, ANY, d) : _foreign(n, "closingFragment", v2, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 159;
   u[b + 1] = f0;
   u[b + 2] = f1; u[b + 3] = l1;
   u[b + 4] = f2;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXOpeningFragment(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 160;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXClosingFragment(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 161;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXIdentifier(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 162;
   const s1 = n.name;
   if (typeof s1 !== "string") _wrong(n, "name", s1);
   u[b + 1] = _poolLen; _pool(s1); u[b + 2] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXNamespacedName(n, ctx, d) {
   const v0 = n.namespace;
@@ -3299,18 +2174,11 @@ function _JSXNamespacedName(n, ctx, d) {
   const v1 = n.name;
   const f1 = v1 == null ? _missing(n, "name")
     : (v1.type === "JSXIdentifier") ? _JSXIdentifier(v1, ANY, d) : _foreign(n, "name", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 163;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXMemberExpression(n, ctx, d) {
   const v0 = n.object;
@@ -3320,18 +2188,11 @@ function _JSXMemberExpression(n, ctx, d) {
   const v1 = n.property;
   const f1 = v1 == null ? _missing(n, "property")
     : (v1.type === "JSXIdentifier") ? _JSXIdentifier(v1, ANY, d) : _foreign(n, "property", v1, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 164;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXAttribute(n, ctx, d) {
   const v0 = n.name;
@@ -3342,67 +2203,37 @@ function _JSXAttribute(n, ctx, d) {
   const f1 = v1 == null ? -1
     : typeof v1 === "object" ? _node(v1, ANY, d + 1) : _foreign(n, "value", v1, d);
   if (f1 >= 0 && MASK_33_167_156_159[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "value", v1);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 165;
   u[b + 1] = f0;
   u[b + 2] = f1;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXSpreadAttribute(n, ctx, d) {
   const v0 = n.argument;
   const f0 = v0 == null ? _missing(n, "argument")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "argument", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 166;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXExpressionContainer(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 167;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXEmptyExpression(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 168;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXText(n, ctx, d) {
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 169;
   const s1 = n.value;
   if (typeof s1 !== "string") _wrong(n, "value", s1);
@@ -3410,28 +2241,16 @@ function _JSXText(n, ctx, d) {
   const s3 = typeof n.raw === "string" ? n.raw : "";
   if (typeof s3 !== "string") _wrong(n, "raw", s3);
   u[b + 3] = _poolLen; _pool(s3); u[b + 4] = _poolLen;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 function _JSXSpreadChild(n, ctx, d) {
   const v0 = n.expression;
   const f0 = v0 == null ? _missing(n, "expression")
     : typeof v0 === "object" ? _node(v0, ANY, d + 1) : _foreign(n, "expression", v0, d);
-  const i = _count++, b = i * WORDS;
-  if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
-  const u = _u32;
+  const i = _slot(), b = i * WORDS, u = _u32;
   u[b] = 170;
   u[b + 1] = f0;
-  const start = n.start, end = n.end;
-  if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
-  else { u[b + 10] = 0; u[b + 11] = 0; }
-  if (n.comments !== undefined) _comment(n, i);
-  if (_objects !== null) _objects[i] = n;
-  return i;
+  return _finish(n, i, n.start, n.end, n.comments);
 }
 const MASK_17_16 = _mask([17, 16]);
 const MASK_18_19_150 = _mask([18, 19, 150]);
