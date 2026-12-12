@@ -1,8 +1,8 @@
 test/parser/misc/ts
 ===================
-Passed:       114/114 (100.00%)
+Passed:       117/117 (100.00%)
 Failed:       0
-AST mismatch: 0/114
+AST mismatch: 0/117
 
 ✓ test/parser/misc/ts/abstract-constructor-body.ts
 error: 'abstract' modifier cannot appear on a constructor declaration
@@ -526,6 +526,17 @@ error: 'readonly' modifier can only appear on a property declaration or index si
    |
    = help: Remove 'readonly'
 
+
+✓ test/parser/misc/ts/strict-reserved-type-name-ambient.module.ts
+✓ test/parser/misc/ts/strict-reserved-type-name-sloppy.ts
+✓ test/parser/misc/ts/strict-reserved-type-name.module.ts
+error: 'yield' is a reserved word in strict mode and cannot be used as an identifier
+   |
+ 1 | async function generate(): await {}
+ 2 | function* yields(): yield {}
+   |                     ^^^^^
+ 3 | 
+   |
 
 ✓ test/parser/misc/ts/template-literal-type-escapes.ts
 error: Invalid escape sequence in an untagged template literal

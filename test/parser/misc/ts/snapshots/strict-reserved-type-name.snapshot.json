@@ -1,0 +1,663 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 360,
+    "sourceType": "module",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "FunctionDeclaration",
+        "start": 0,
+        "end": 35,
+        "id": {
+          "type": "Identifier",
+          "start": 15,
+          "end": 23,
+          "name": "generate",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "generator": false,
+        "async": true,
+        "params": [],
+        "body": {
+          "type": "BlockStatement",
+          "start": 33,
+          "end": 35,
+          "body": []
+        },
+        "expression": false,
+        "typeParameters": null,
+        "returnType": {
+          "type": "TSTypeAnnotation",
+          "start": 25,
+          "end": 32,
+          "typeAnnotation": {
+            "type": "TSTypeReference",
+            "start": 27,
+            "end": 32,
+            "typeName": {
+              "type": "Identifier",
+              "start": 27,
+              "end": 32,
+              "name": "await",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "typeArguments": null
+          }
+        },
+        "declare": false
+      },
+      {
+        "type": "FunctionDeclaration",
+        "start": 36,
+        "end": 64,
+        "id": {
+          "type": "Identifier",
+          "start": 46,
+          "end": 52,
+          "name": "yields",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "generator": true,
+        "async": false,
+        "params": [],
+        "body": {
+          "type": "BlockStatement",
+          "start": 62,
+          "end": 64,
+          "body": []
+        },
+        "expression": false,
+        "typeParameters": null,
+        "returnType": {
+          "type": "TSTypeAnnotation",
+          "start": 54,
+          "end": 61,
+          "typeAnnotation": {
+            "type": "TSTypeReference",
+            "start": 56,
+            "end": 61,
+            "typeName": {
+              "type": "Identifier",
+              "start": 56,
+              "end": 61,
+              "name": "yield",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "typeArguments": null
+          }
+        },
+        "declare": false
+      },
+      {
+        "type": "VariableDeclaration",
+        "start": 66,
+        "end": 85,
+        "kind": "let",
+        "declarations": [
+          {
+            "type": "VariableDeclarator",
+            "start": 70,
+            "end": 84,
+            "id": {
+              "type": "Identifier",
+              "start": 70,
+              "end": 84,
+              "name": "reference",
+              "decorators": [],
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
+                "start": 79,
+                "end": 84,
+                "typeAnnotation": {
+                  "type": "TSTypeReference",
+                  "start": 81,
+                  "end": 84,
+                  "typeName": {
+                    "type": "Identifier",
+                    "start": 81,
+                    "end": 84,
+                    "name": "let",
+                    "decorators": [],
+                    "optional": false,
+                    "typeAnnotation": null
+                  },
+                  "typeArguments": null
+                }
+              },
+              "optional": false
+            },
+            "init": null,
+            "definite": false
+          }
+        ],
+        "declare": false
+      },
+      {
+        "type": "VariableDeclaration",
+        "start": 86,
+        "end": 114,
+        "kind": "let",
+        "declarations": [
+          {
+            "type": "VariableDeclarator",
+            "start": 90,
+            "end": 113,
+            "id": {
+              "type": "Identifier",
+              "start": 90,
+              "end": 113,
+              "name": "argument",
+              "decorators": [],
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
+                "start": 98,
+                "end": 113,
+                "typeAnnotation": {
+                  "type": "TSTypeReference",
+                  "start": 100,
+                  "end": 113,
+                  "typeName": {
+                    "type": "Identifier",
+                    "start": 100,
+                    "end": 105,
+                    "name": "Array",
+                    "decorators": [],
+                    "optional": false,
+                    "typeAnnotation": null
+                  },
+                  "typeArguments": {
+                    "type": "TSTypeParameterInstantiation",
+                    "start": 105,
+                    "end": 113,
+                    "params": [
+                      {
+                        "type": "TSTypeReference",
+                        "start": 106,
+                        "end": 112,
+                        "typeName": {
+                          "type": "Identifier",
+                          "start": 106,
+                          "end": 112,
+                          "name": "static",
+                          "decorators": [],
+                          "optional": false,
+                          "typeAnnotation": null
+                        },
+                        "typeArguments": null
+                      }
+                    ]
+                  }
+                }
+              },
+              "optional": false
+            },
+            "init": null,
+            "definite": false
+          }
+        ],
+        "declare": false
+      },
+      {
+        "type": "VariableDeclaration",
+        "start": 115,
+        "end": 139,
+        "kind": "let",
+        "declarations": [
+          {
+            "type": "VariableDeclarator",
+            "start": 119,
+            "end": 138,
+            "id": {
+              "type": "Identifier",
+              "start": 119,
+              "end": 138,
+              "name": "query",
+              "decorators": [],
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
+                "start": 124,
+                "end": 138,
+                "typeAnnotation": {
+                  "type": "TSTypeQuery",
+                  "start": 126,
+                  "end": 138,
+                  "exprName": {
+                    "type": "Identifier",
+                    "start": 133,
+                    "end": 138,
+                    "name": "yield",
+                    "decorators": [],
+                    "optional": false,
+                    "typeAnnotation": null
+                  },
+                  "typeArguments": null
+                }
+              },
+              "optional": false
+            },
+            "init": null,
+            "definite": false
+          }
+        ],
+        "declare": false
+      },
+      {
+        "type": "VariableDeclaration",
+        "start": 140,
+        "end": 168,
+        "kind": "let",
+        "declarations": [
+          {
+            "type": "VariableDeclarator",
+            "start": 144,
+            "end": 167,
+            "id": {
+              "type": "Identifier",
+              "start": 144,
+              "end": 167,
+              "name": "qualified",
+              "decorators": [],
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
+                "start": 153,
+                "end": 167,
+                "typeAnnotation": {
+                  "type": "TSTypeReference",
+                  "start": 155,
+                  "end": 167,
+                  "typeName": {
+                    "type": "TSQualifiedName",
+                    "start": 155,
+                    "end": 167,
+                    "left": {
+                      "type": "Identifier",
+                      "start": 155,
+                      "end": 162,
+                      "name": "package",
+                      "decorators": [],
+                      "optional": false,
+                      "typeAnnotation": null
+                    },
+                    "right": {
+                      "type": "Identifier",
+                      "start": 163,
+                      "end": 167,
+                      "name": "Name",
+                      "decorators": [],
+                      "optional": false,
+                      "typeAnnotation": null
+                    }
+                  },
+                  "typeArguments": null
+                }
+              },
+              "optional": false
+            },
+            "init": null,
+            "definite": false
+          }
+        ],
+        "declare": false
+      },
+      {
+        "type": "TSTypeAliasDeclaration",
+        "start": 169,
+        "end": 189,
+        "id": {
+          "type": "Identifier",
+          "start": 174,
+          "end": 179,
+          "name": "Alias",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "typeParameters": null,
+        "typeAnnotation": {
+          "type": "TSTypeReference",
+          "start": 182,
+          "end": 188,
+          "typeName": {
+            "type": "Identifier",
+            "start": 182,
+            "end": 188,
+            "name": "public",
+            "decorators": [],
+            "optional": false,
+            "typeAnnotation": null
+          },
+          "typeArguments": null
+        },
+        "declare": false
+      },
+      {
+        "type": "TSInterfaceDeclaration",
+        "start": 190,
+        "end": 226,
+        "id": {
+          "type": "Identifier",
+          "start": 200,
+          "end": 207,
+          "name": "Derived",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "typeParameters": null,
+        "extends": [
+          {
+            "type": "TSInterfaceHeritage",
+            "start": 216,
+            "end": 223,
+            "expression": {
+              "type": "Identifier",
+              "start": 216,
+              "end": 223,
+              "name": "private",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "typeArguments": null
+          }
+        ],
+        "body": {
+          "type": "TSInterfaceBody",
+          "start": 224,
+          "end": 226,
+          "body": []
+        },
+        "declare": false
+      },
+      {
+        "type": "ClassDeclaration",
+        "start": 227,
+        "end": 288,
+        "decorators": [],
+        "id": {
+          "type": "Identifier",
+          "start": 233,
+          "end": 243,
+          "name": "Implements",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "superClass": null,
+        "body": {
+          "type": "ClassBody",
+          "start": 265,
+          "end": 288,
+          "body": [
+            {
+              "type": "PropertyDefinition",
+              "start": 269,
+              "end": 286,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 269,
+                "end": 274,
+                "name": "field",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "value": null,
+              "computed": false,
+              "static": false,
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
+                "start": 274,
+                "end": 285,
+                "typeAnnotation": {
+                  "type": "TSTypeReference",
+                  "start": 276,
+                  "end": 285,
+                  "typeName": {
+                    "type": "Identifier",
+                    "start": 276,
+                    "end": 285,
+                    "name": "interface",
+                    "decorators": [],
+                    "optional": false,
+                    "typeAnnotation": null
+                  },
+                  "typeArguments": null
+                }
+              },
+              "declare": false,
+              "override": false,
+              "optional": false,
+              "definite": false,
+              "readonly": false,
+              "accessibility": null
+            }
+          ]
+        },
+        "typeParameters": null,
+        "superTypeArguments": null,
+        "implements": [
+          {
+            "type": "TSClassImplements",
+            "start": 255,
+            "end": 264,
+            "expression": {
+              "type": "Identifier",
+              "start": 255,
+              "end": 264,
+              "name": "protected",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "typeArguments": null
+          }
+        ],
+        "abstract": false,
+        "declare": false
+      },
+      {
+        "type": "FunctionDeclaration",
+        "start": 289,
+        "end": 359,
+        "id": {
+          "type": "Identifier",
+          "start": 298,
+          "end": 307,
+          "name": "predicate",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "generator": false,
+        "async": false,
+        "params": [
+          {
+            "type": "Identifier",
+            "start": 308,
+            "end": 318,
+            "name": "value",
+            "decorators": [],
+            "typeAnnotation": {
+              "type": "TSTypeAnnotation",
+              "start": 313,
+              "end": 318,
+              "typeAnnotation": {
+                "type": "TSAnyKeyword",
+                "start": 315,
+                "end": 318
+              }
+            },
+            "optional": false
+          }
+        ],
+        "body": {
+          "type": "BlockStatement",
+          "start": 341,
+          "end": 359,
+          "body": [
+            {
+              "type": "ReturnStatement",
+              "start": 345,
+              "end": 357,
+              "argument": {
+                "type": "Literal",
+                "start": 352,
+                "end": 356,
+                "value": true,
+                "raw": "true"
+              }
+            }
+          ]
+        },
+        "expression": false,
+        "typeParameters": null,
+        "returnType": {
+          "type": "TSTypeAnnotation",
+          "start": 319,
+          "end": 340,
+          "typeAnnotation": {
+            "type": "TSTypePredicate",
+            "start": 321,
+            "end": 340,
+            "parameterName": {
+              "type": "Identifier",
+              "start": 321,
+              "end": 326,
+              "name": "value",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "typeAnnotation": {
+              "type": "TSTypeAnnotation",
+              "start": 330,
+              "end": 340,
+              "typeAnnotation": {
+                "type": "TSTypeReference",
+                "start": 330,
+                "end": 340,
+                "typeName": {
+                  "type": "Identifier",
+                  "start": 330,
+                  "end": 340,
+                  "name": "implements",
+                  "decorators": [],
+                  "optional": false,
+                  "typeAnnotation": null
+                },
+                "typeArguments": null
+              }
+            },
+            "asserts": false
+          }
+        },
+        "declare": false
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "'yield' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 56,
+      "end": 61,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'let' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 81,
+      "end": 84,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'static' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 106,
+      "end": 112,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'yield' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 133,
+      "end": 138,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'package' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 155,
+      "end": 162,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'public' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 182,
+      "end": 188,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'private' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 216,
+      "end": 223,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'protected' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 255,
+      "end": 264,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'interface' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 276,
+      "end": 285,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'implements' is a reserved word in strict mode and cannot be used as an identifier",
+      "path": null,
+      "start": 330,
+      "end": 340,
+      "labels": [],
+      "help": null
+    }
+  ]
+}

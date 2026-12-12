@@ -162,9 +162,12 @@ pub const Checker = struct {
         node: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        if (ctx.inTypePosition()) return;
-
         const name = ctx.tree.string(id.name);
+        if (ctx.inTypePosition()) {
+            if (ctx.symbols.pending.flags.ambient) return;
+            return self.checkStrictReserved(name, node, ctx, "an identifier");
+        }
+
         if (lexical.mayBeStrictReserved(name) or lexical.isArguments(name)) {
             try self.checkIdentifierReference(name, node, ctx);
         }
