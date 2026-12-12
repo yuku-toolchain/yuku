@@ -1,6 +1,6 @@
 test/parser/suite/ts/semantic
 =============================
-Passed:       294/294 (100.00%)
+Passed:       297/297 (100.00%)
 Failed:       0
 
 ✓ test/parser/suite/ts/semantic/0023fc841b30e8cd.ts
@@ -588,6 +588,15 @@ error: Duplicate identifier 'c2'
    |
    = help: Rename or remove this declaration of 'c2'
 
+
+✓ test/parser/suite/ts/semantic/2c1fbaf9f67ff438.ts
+error: 'public' is a reserved word in strict mode and cannot be used as an identifier
+   |
+ 3 |   constructor() { }
+ 4 |   public banana (x: public) { }
+   |                     ^^^^^^
+ 5 | }
+   |
 
 ✓ test/parser/suite/ts/semantic/2c52f66e61cc6893.module.ts
 error: 'with' statements are not allowed in strict mode
@@ -1330,6 +1339,15 @@ error: Cannot assign to 'eval' in strict mode
  2 | "use strict";
  3 | eval += 1;
    | ^^^^
+   |
+
+✓ test/parser/suite/ts/semantic/6a777b39f8c00f0d.module.ts
+error: 'yield' is a reserved word in strict mode and cannot be used as an identifier
+   |
+ 1 | async function f(): await {}
+ 2 | function* g(): yield {}
+   |                ^^^^^
+ 3 | 
    |
 
 ✓ test/parser/suite/ts/semantic/6aedbab4380f7b03.ts
@@ -2303,6 +2321,15 @@ error: Private field '#prop' must be declared in an enclosing class
 11 |         console.log(x.#prop);
    |                       ^^^^^
 12 |     }
+   |
+
+✓ test/parser/suite/ts/semantic/b524f0b89f169365.ts
+error: A 'break' statement can only be used within an enclosing iteration or switch statement
+   |
+ 5 | }
+ 6 | break;
+   | ^^^^^^
+ 7 | 
    |
 
 ✓ test/parser/suite/ts/semantic/b53f55ca4370f1ca.ts

@@ -1,8 +1,8 @@
 test/parser/suite/ts/pass
 =========================
-Passed:       8695/8695 (100.00%)
+Passed:       8694/8694 (100.00%)
 Failed:       0
-AST mismatch: 0/8648
+AST mismatch: 0/8647
 
 ✓ test/parser/suite/ts/pass/00039563c6c76095.ts
 ✓ test/parser/suite/ts/pass/00039b8003a16911.module.ts
@@ -1512,7 +1512,6 @@ AST mismatch: 0/8648
 ✓ test/parser/suite/ts/pass/2bf8ae5462325380.module.ts
 ✓ test/parser/suite/ts/pass/2bf98d7391afe2cb.ts
 ✓ test/parser/suite/ts/pass/2bfe01add41c6494.ts
-✓ test/parser/suite/ts/pass/2c1fbaf9f67ff438.ts
 ✓ test/parser/suite/ts/pass/2c21a06dc558a8d6.ts
 ✓ test/parser/suite/ts/pass/2c2505c2680ce3dc.ts
 ✓ test/parser/suite/ts/pass/2c2fa338cc21e0cc.ts
