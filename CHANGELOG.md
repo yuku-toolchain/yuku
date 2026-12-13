@@ -2,6 +2,12 @@
 
 What changed in each release of Yuku, newest first. Releases up to 0.14.0 are listed on [GitHub](https://github.com/yuku-toolchain/yuku/releases).
 
+## 0.30.2
+
+### Changes
+
+- With `semanticErrors`, a word that strict mode reserves reports an error when it names a type, as in `let x: public` in a module, where it was accepted before (#350 by @arshad-yaseen)
+
 ## 0.30.1
 
 ### Changes
