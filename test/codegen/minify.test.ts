@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { parse, type ParseOptions, print } from "yuku";
 import { gen } from "./helpers";
 
 const MINIFY = { minify: true } as const;
@@ -61,6 +62,38 @@ const t = String.raw\`a\\nb\\x41\`; tag\`\\unicode\`;`,
   ).toMatchInlineSnapshot(
     `"function f(undefined){return undefined}const o={undefined,Infinity,["__proto__"]:a,__proto__:b,$ref:1,_p:2};export{undefined};obj._x;obj.$y;b=010;c=08;const t=String.raw\`a\\nb\\x41\`;tag\`\\unicode\`"`,
   );
+});
+
+test("ambient boolean initializers stay literal", () => {
+  const options: ParseOptions = { lang: "ts", preserveParens: false };
+  const source = [
+    "declare namespace N { export const x = false; namespace Inner { const y = true; } }",
+    'declare module "m" { export const x = false; }',
+    "namespace R { export const x = false; export const y = true; }",
+    "declare const x = false, y = true;",
+    "declare class C { readonly x = true; readonly y = false; }",
+    "declare global { const g = true; }",
+    "export const a = true, b = false;",
+    "const p = (true).toString();",
+    "const q = true ** 2;",
+  ].join("\n");
+  const parsed = parse(source, options);
+  expect(parsed.diagnostics).toEqual([]);
+  const { code } = print(parsed.program, MINIFY);
+  expect(code).toMatchInlineSnapshot(
+    `"declare namespace N{export const x=false;namespace Inner{const y=true}}declare module"m"{export const x=false}namespace R{export const x=!1;export const y=!0}declare const x=false,y=true;declare class C{readonly x=true;readonly y=false}declare global{const g=true}export const a=!0,b=!1;const p=(!0).toString();const q=(!0)**2"`,
+  );
+  const reparsed = parse(code, options);
+  expect(reparsed.diagnostics).toEqual([]);
+  expect(print(reparsed.program, MINIFY).code).toBe(code);
+
+  const declaration = parse("export const x = false, y = true;", { lang: "dts" });
+  expect(declaration.diagnostics).toEqual([]);
+  const declarationCode = print(declaration, MINIFY).code;
+  expect(declarationCode).toBe("export const x=false,y=true");
+  const reparsedDeclaration = parse(declarationCode, { lang: "dts" });
+  expect(reparsedDeclaration.diagnostics).toEqual([]);
+  expect(print(reparsedDeclaration, MINIFY).code).toBe(declarationCode);
 });
 
 test("keeps banner comments around a leading semicolon", () => {
