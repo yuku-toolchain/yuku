@@ -32,7 +32,7 @@ export function rename(binding: Binding, name: string): Diagnostic[] {
 
   for (const identifier of identifiers) renameNode(binding.file, identifier, name);
   for (const reference of binding.references) renameNode(binding.file, reference.node, name);
-  for (let i = sites.length - 1; i >= 0; i--) keepExportNames(sites[i]!, previous, name);
+  for (let i = sites.length - 1; i >= 0; i--) keepExportNames(binding.file, sites[i]!, previous, name);
   return [];
 }
 
@@ -157,8 +157,20 @@ function renameNode(file: SourceFile, node: Identifier | JSXIdentifier, name: st
   node.name = name;
 }
 
-function keepExportNames(site: ExportSite, previous: string, name: string): void {
+function keepExportNames(file: SourceFile, site: ExportSite, previous: string, name: string): void {
   const { statement, declaration, slot } = site;
+  if (file.lang === "dts" && file.parentOf(statement)?.type === "Program") {
+    switch (declaration.type) {
+      case "VariableDeclaration":
+      case "FunctionDeclaration":
+      case "TSDeclareFunction":
+      case "ClassDeclaration":
+      case "TSEnumDeclaration":
+      case "TSModuleDeclaration":
+        if (!declaration.declare) declaration.declare = true;
+        break;
+    }
+  }
   const list = b.ExportNamedDeclaration({
     specifiers: declaredNames(declaration).map((local) =>
       b.ExportSpecifier({

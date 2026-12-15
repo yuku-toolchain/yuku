@@ -67,6 +67,42 @@ describe("rename", () => {
     );
   });
 
+  for (const [kind, source, expected, names = ["A"]] of [
+    ["class", "class A {}", "declare class B {}\nexport { B as A };"],
+    ["abstract class", "abstract class A {}", "declare abstract class B {}\nexport { B as A };"],
+    ["function", "function A(): void;", "declare function B(): void;\nexport { B as A };"],
+    [
+      "const",
+      "const A: number, C: string;",
+      "declare const B: number, C: string;\nexport { B as A, C };",
+      ["A", "C"],
+    ],
+    ["enum", "enum A {}", "declare enum B {}\nexport { B as A };"],
+    ["namespace", "namespace A {}", "declare namespace B {}\nexport { B as A };"],
+    ["interface", "interface A {}", "interface B {}\nexport type { B as A };"],
+    ["type alias", "type A = number;", "type B = number;\nexport type { B as A };"],
+    ["declared class", "declare class A {}", "declare class B {}\nexport type { B as A };"],
+  ] as const) {
+    test(`renaming an exported ${kind} keeps a declaration file valid`, () => {
+      const path = "input.d.ts";
+      const code = renamed(`export ${source}`, "A", "B", path);
+      expect(code).toBe(expected);
+      const file = parse(code, { analyze: true, path });
+      expect(file.diagnostics).toEqual([]);
+      expect(file.exportedNames().sort()).toEqual([...names]);
+    });
+  }
+
+  test("a class in a regular TypeScript file does not gain declare", () => {
+    expect(renamed(`export class A {}`, "A", "B")).toBe("class B {}\nexport { B as A };");
+  });
+
+  test("a refused rename leaves an ambient module's exported class unchanged", () => {
+    expect(refused(`declare module "x" { export class A {} }`, "A", "B", "input.d.ts")).toEqual([
+      "Cannot rename 'A', which also names its export @34",
+    ]);
+  });
+
   test("a dotted namespace keeps its export, and its inner name names a member", () => {
     expect(renamed(`export namespace A.B { export const v = 1 }`, "A", "C")).toBe(
       "namespace C.B {\n  export const v = 1;\n}\nexport { C as A };",
