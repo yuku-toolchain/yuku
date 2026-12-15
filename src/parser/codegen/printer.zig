@@ -65,6 +65,7 @@ pub fn generate(allocator: Allocator, tree: *const Tree, options: Options) Alloc
         .node_data = tree.nodes.items(.data),
         .options = options,
         .comments_on = options.comments != .none and tree.comment_index.owners.items.len > 0,
+        .in_ambient = tree.lang == .dts,
         .out = try .init(
             allocator,
             options.format == .pretty,
@@ -108,7 +109,8 @@ const Ctx = packed struct(u32) {
     postfix_operand: bool = false,
     bare: bool = false,
     definite: bool = false,
-    _: u13 = 0,
+    ambient_initializer: bool = false,
+    _: u12 = 0,
 
     fn assignment(ctx: Ctx) Ctx {
         return .{ .prec = Precedence.Assignment, .no_in = ctx.no_in };
@@ -168,6 +170,7 @@ const Printer = struct {
     skip_leading_of: NodeIndex = .null,
     defer_trailing_of: NodeIndex = .null,
     in_assign_target: bool = false,
+    in_ambient: bool,
     in_prologue: bool = false,
     restricted: ?*bool = null,
     restricted_len: usize = 0,
@@ -565,6 +568,7 @@ const Printer = struct {
                 .prec = Precedence.Relational,
                 .no_in = ctx.no_in,
                 .defer_trailing = true,
+                .ambient_initializer = ctx.ambient_initializer,
             }),
             .ts_array_type, .ts_indexed_access_type => at(
                 if (tag == .ts_array_type) node.element_type else node.object_type,
@@ -691,7 +695,7 @@ const Printer = struct {
         const precedence = switch (tag) {
             .logical_expression, .binary_expression => node.operator.toToken().precedence(),
             // minify's `!0` ranks as unary
-            .boolean_literal => if (self.options.minify) Precedence.Unary else Precedence.Grouping,
+            .boolean_literal => if (self.minifyBoolean(ctx)) Precedence.Unary else Precedence.Grouping,
             else => fixed,
         };
         return required or precedence < ctx.prec;
@@ -828,6 +832,21 @@ const Printer = struct {
         n: anytype,
         ctx: Ctx,
     ) void {
+        const declares_ambient = switch (tag) {
+            .variable_declaration,
+            .class,
+            .property_definition,
+            .ts_module_declaration,
+            .ts_global_declaration,
+            => n.declare,
+            else => false,
+        };
+        const saved_ambient = self.in_ambient;
+        if (declares_ambient) self.in_ambient = true;
+        defer if (declares_ambient) {
+            self.in_ambient = saved_ambient;
+        };
+
         switch (tag) {
             .formal_parameters, .formal_parameter => {
                 std.debug.panic("codegen: {s} is emitted by its parent", .{@tagName(tag)});
@@ -882,7 +901,7 @@ const Printer = struct {
 
             .variable_declarator => {
                 self.emitExpr(n.id, .{ .definite = n.definite });
-                self.print(.{.{ sp, "=", sp, at(n.init, ctx.assignment()) }});
+                self.printInitializer(n.init, ctx.no_in);
             },
             .sequence_expression => {
                 self.emitItems(self.tree.extra(n.expressions), .null, ctx.assignment(), .value);
@@ -896,7 +915,9 @@ const Printer = struct {
                 self.emitAssignTarget(n.left, .{});
                 self.print(.{ sp, n.operator.toString(), sp, at(n.right, ctx.assignment()) });
             },
-            .parenthesized_expression => self.print(.{ "(", n.expression, ")" }),
+            .parenthesized_expression => self.print(.{
+                "(", at(n.expression, .{ .ambient_initializer = ctx.ambient_initializer }), ")",
+            }),
             .await_expression => self.print(.{ "await ", at(n.argument, ctx.unary()) }),
             .yield_expression => self.print(.{
                 "yield", .{ n.delegate, "*" }, restricted(n.argument, ctx.assignment()),
@@ -1221,6 +1242,15 @@ const Printer = struct {
         self.emitItems(self.tree.extra(d.declarators), .null, ctx, .value);
     }
 
+    inline fn printInitializer(self: *Self, idx: NodeIndex, no_in: bool) void {
+        const ctx: Ctx = .{
+            .prec = Precedence.Assignment,
+            .no_in = no_in,
+            .ambient_initializer = self.in_ambient,
+        };
+        self.print(.{.{ sp, "=", sp, at(idx, ctx) }});
+    }
+
     fn emit_unary_expression(self: *Self, e: *const ast.UnaryExpression, ctx: Ctx) void {
         const op = e.operator.toString();
         self.print(.{ op, .{ utils.isWordOp(op), " " }, at(e.argument, ctx.unary()) });
@@ -1416,8 +1446,13 @@ const Printer = struct {
         self.out.writeNumber(utils.shortestDecimal(cleaned, &shortest_buf));
     }
 
-    fn emit_boolean_literal(self: *Self, lit: *const ast.BooleanLiteral) void {
-        if (self.options.minify) return self.out.writeStr(if (lit.value) "!0" else "!1");
+    inline fn minifyBoolean(self: *const Self, ctx: Ctx) bool {
+        // an ambient initializer needs a literal, not minify's unary expression
+        return self.options.minify and !ctx.ambient_initializer;
+    }
+
+    fn emit_boolean_literal(self: *Self, lit: *const ast.BooleanLiteral, ctx: Ctx) void {
+        if (self.minifyBoolean(ctx)) return self.out.writeStr(if (lit.value) "!0" else "!1");
         self.out.writeStr(if (lit.value) "true" else "false");
     }
 
@@ -1596,7 +1631,9 @@ const Printer = struct {
         self.defer_trailing_of = .null;
         self.print(.{ .{ p.optional, "?" }, .{ p.definite, "!" } });
         self.emitOwedComments();
-        self.print(.{ p.type_annotation, .{ sp, "=", sp, value(p.value) }, semi });
+        self.emit(p.type_annotation);
+        self.printInitializer(p.value, false);
+        self.softSemi();
     }
 
     fn emit_decorator(self: *Self, d: *const ast.Decorator) void {
