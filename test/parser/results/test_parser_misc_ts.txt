@@ -1,8 +1,8 @@
 test/parser/misc/ts
 ===================
-Passed:       117/117 (100.00%)
+Passed:       118/118 (100.00%)
 Failed:       0
-AST mismatch: 0/117
+AST mismatch: 0/118
 
 ✓ test/parser/misc/ts/abstract-constructor-body.ts
 error: 'abstract' modifier cannot appear on a constructor declaration
@@ -572,6 +572,7 @@ error: Keywords cannot contain escape characters
    = help: Write the keyword without escapes
 
 
+✓ test/parser/misc/ts/type-query-private-names.ts
 ✓ test/parser/misc/ts/typed-arrow-predicate-in-ternary-jsx.module.tsx
 ✓ test/parser/misc/ts/typed-arrow-predicate-in-ternary.ts
 ✓ test/parser/misc/ts/unparenthesized-function-type-in-union.ts

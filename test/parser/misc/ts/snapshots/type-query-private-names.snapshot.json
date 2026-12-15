@@ -1,0 +1,301 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 147,
+    "sourceType": "script",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "ClassDeclaration",
+        "start": 0,
+        "end": 146,
+        "decorators": [],
+        "id": {
+          "type": "Identifier",
+          "start": 6,
+          "end": 7,
+          "name": "A",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "superClass": null,
+        "body": {
+          "type": "ClassBody",
+          "start": 8,
+          "end": 146,
+          "body": [
+            {
+              "type": "PropertyDefinition",
+              "start": 12,
+              "end": 26,
+              "decorators": [],
+              "key": {
+                "type": "PrivateIdentifier",
+                "start": 12,
+                "end": 14,
+                "name": "x"
+              },
+              "value": {
+                "type": "ObjectExpression",
+                "start": 17,
+                "end": 25,
+                "properties": [
+                  {
+                    "type": "Property",
+                    "start": 19,
+                    "end": 23,
+                    "key": {
+                      "type": "Identifier",
+                      "start": 19,
+                      "end": 20,
+                      "name": "b",
+                      "decorators": [],
+                      "optional": false,
+                      "typeAnnotation": null
+                    },
+                    "value": {
+                      "type": "Literal",
+                      "start": 22,
+                      "end": 23,
+                      "value": 1,
+                      "raw": "1"
+                    },
+                    "kind": "init",
+                    "method": false,
+                    "shorthand": false,
+                    "computed": false,
+                    "optional": false
+                  }
+                ]
+              },
+              "computed": false,
+              "static": false,
+              "typeAnnotation": null,
+              "declare": false,
+              "override": false,
+              "optional": false,
+              "definite": false,
+              "readonly": false,
+              "accessibility": null
+            },
+            {
+              "type": "MethodDefinition",
+              "start": 30,
+              "end": 144,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 30,
+                "end": 31,
+                "name": "f",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "value": {
+                "type": "FunctionExpression",
+                "start": 31,
+                "end": 144,
+                "id": null,
+                "generator": false,
+                "async": false,
+                "params": [
+                  {
+                    "type": "Identifier",
+                    "start": 32,
+                    "end": 38,
+                    "name": "foo",
+                    "decorators": [],
+                    "typeAnnotation": {
+                      "type": "TSTypeAnnotation",
+                      "start": 35,
+                      "end": 38,
+                      "typeAnnotation": {
+                        "type": "TSTypeReference",
+                        "start": 37,
+                        "end": 38,
+                        "typeName": {
+                          "type": "Identifier",
+                          "start": 37,
+                          "end": 38,
+                          "name": "A",
+                          "decorators": [],
+                          "optional": false,
+                          "typeAnnotation": null
+                        },
+                        "typeArguments": null
+                      }
+                    },
+                    "optional": false
+                  }
+                ],
+                "body": {
+                  "type": "BlockStatement",
+                  "start": 40,
+                  "end": 144,
+                  "body": [
+                    {
+                      "type": "TSTypeAliasDeclaration",
+                      "start": 46,
+                      "end": 73,
+                      "id": {
+                        "type": "Identifier",
+                        "start": 51,
+                        "end": 55,
+                        "name": "Self",
+                        "decorators": [],
+                        "typeAnnotation": null,
+                        "optional": false
+                      },
+                      "typeParameters": null,
+                      "typeAnnotation": {
+                        "type": "TSTypeQuery",
+                        "start": 58,
+                        "end": 72,
+                        "exprName": {
+                          "type": "TSQualifiedName",
+                          "start": 65,
+                          "end": 72,
+                          "left": {
+                            "type": "ThisExpression",
+                            "start": 65,
+                            "end": 69
+                          },
+                          "right": {
+                            "type": "PrivateIdentifier",
+                            "start": 70,
+                            "end": 72,
+                            "name": "x"
+                          }
+                        },
+                        "typeArguments": null
+                      },
+                      "declare": false
+                    },
+                    {
+                      "type": "TSTypeAliasDeclaration",
+                      "start": 78,
+                      "end": 105,
+                      "id": {
+                        "type": "Identifier",
+                        "start": 83,
+                        "end": 88,
+                        "name": "Other",
+                        "decorators": [],
+                        "typeAnnotation": null,
+                        "optional": false
+                      },
+                      "typeParameters": null,
+                      "typeAnnotation": {
+                        "type": "TSTypeQuery",
+                        "start": 91,
+                        "end": 104,
+                        "exprName": {
+                          "type": "TSQualifiedName",
+                          "start": 98,
+                          "end": 104,
+                          "left": {
+                            "type": "Identifier",
+                            "start": 98,
+                            "end": 101,
+                            "name": "foo",
+                            "decorators": [],
+                            "optional": false,
+                            "typeAnnotation": null
+                          },
+                          "right": {
+                            "type": "PrivateIdentifier",
+                            "start": 102,
+                            "end": 104,
+                            "name": "x"
+                          }
+                        },
+                        "typeArguments": null
+                      },
+                      "declare": false
+                    },
+                    {
+                      "type": "TSTypeAliasDeclaration",
+                      "start": 110,
+                      "end": 140,
+                      "id": {
+                        "type": "Identifier",
+                        "start": 115,
+                        "end": 121,
+                        "name": "Nested",
+                        "decorators": [],
+                        "typeAnnotation": null,
+                        "optional": false
+                      },
+                      "typeParameters": null,
+                      "typeAnnotation": {
+                        "type": "TSTypeQuery",
+                        "start": 124,
+                        "end": 139,
+                        "exprName": {
+                          "type": "TSQualifiedName",
+                          "start": 131,
+                          "end": 139,
+                          "left": {
+                            "type": "TSQualifiedName",
+                            "start": 131,
+                            "end": 137,
+                            "left": {
+                              "type": "Identifier",
+                              "start": 131,
+                              "end": 134,
+                              "name": "foo",
+                              "decorators": [],
+                              "optional": false,
+                              "typeAnnotation": null
+                            },
+                            "right": {
+                              "type": "PrivateIdentifier",
+                              "start": 135,
+                              "end": 137,
+                              "name": "x"
+                            }
+                          },
+                          "right": {
+                            "type": "Identifier",
+                            "start": 138,
+                            "end": 139,
+                            "name": "b",
+                            "decorators": [],
+                            "optional": false,
+                            "typeAnnotation": null
+                          }
+                        },
+                        "typeArguments": null
+                      },
+                      "declare": false
+                    }
+                  ]
+                },
+                "expression": false,
+                "typeParameters": null,
+                "returnType": null,
+                "declare": false
+              },
+              "kind": "method",
+              "computed": false,
+              "static": false,
+              "override": false,
+              "optional": false,
+              "accessibility": null
+            }
+          ]
+        },
+        "typeParameters": null,
+        "superTypeArguments": null,
+        "implements": [],
+        "abstract": false,
+        "declare": false
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": []
+}
