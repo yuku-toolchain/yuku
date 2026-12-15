@@ -328,6 +328,32 @@ test("an instantiation expression keeps the parens that end its type arguments",
   }
 });
 
+test("casts in destructuring targets keep their parentheses", () => {
+  const parseOptions: ParseOptions = { lang: "ts", preserveParens: false };
+  const layouts: PrintOptions[] = [{}, { format: "compact" }, { minify: true }];
+  const cases: [string, string][] = [];
+  for (const cast of ["x as T", "x satisfies T", "<T>x"]) {
+    cases.push(
+      [`({ a: (${cast}) = c } = b);`, `({ a: (${cast}) = c } = b);`],
+      [`([(${cast}) = c] = b);`, `[(${cast}) = c] = b;`],
+      [`({ a: ${cast} } = b);`, `({ a: (${cast}) } = b);`],
+      [`([${cast}] = b);`, `[(${cast})] = b;`],
+    );
+  }
+  cases.push(["({ a: x = [y as T] } = b);", "({ a: x = [y as T] } = b);"]);
+  for (const [source, expected] of cases) {
+    const { program, diagnostics } = parse(source, parseOptions);
+    expect(diagnostics, source).toEqual([]);
+    expect(print(program).code, source).toBe(expected);
+    for (const options of layouts) {
+      const code = print(program, { ...options, comments: "all" }).code;
+      const reparsed = parse(code, parseOptions);
+      expect(reparsed.diagnostics, code).toEqual([]);
+      expect(astDiffPath(program, reparsed.program), code).toBeNull();
+    }
+  }
+});
+
 test("non-null assertions preserve optional chain boundaries", () => {
     // compare ASTs without original parens across both sides of the chain boundary
     const parseOptions: ParseOptions = { lang: "ts", preserveParens: false };

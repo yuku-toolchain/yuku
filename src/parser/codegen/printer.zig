@@ -916,7 +916,11 @@ const Printer = struct {
 
             .assignment_pattern => {
                 self.printDecorators(n.decorators, .same_line);
-                self.print(.{ n.left, .{ n.optional, "?" }, n.type_annotation });
+                self.emitAssignTarget(n.left, .{});
+                self.print(.{ .{ n.optional, "?" }, n.type_annotation });
+                const prev = self.in_assign_target;
+                defer self.in_assign_target = prev;
+                self.in_assign_target = false;
                 self.print(.{ sp, "=", sp, value(n.right) });
             },
             .binding_rest_element => {
