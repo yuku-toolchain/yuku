@@ -93,6 +93,31 @@ test("any node prints on its own", () => {
   `);
 });
 
+test("every node of a qualified type query prints on its own", () => {
+  const printed: string[] = [];
+  const source = "type A = typeof this.#x.b;\ntype B = typeof foo.#x;";
+  walk(parse(source, { lang: "ts" }).program, {
+    enter(node) {
+      if (node.type === "Program" || node.type === "Identifier") return;
+      printed.push(`${node.type}: ${print(node, { format: "compact" }).code}`);
+    },
+  });
+  expect(printed).toMatchInlineSnapshot(`
+    [
+      "TSTypeAliasDeclaration: type A=typeof this.#x.b",
+      "TSTypeQuery: typeof this.#x.b",
+      "TSQualifiedName: this.#x.b",
+      "TSQualifiedName: this.#x",
+      "ThisExpression: this",
+      "PrivateIdentifier: #x",
+      "TSTypeAliasDeclaration: type B=typeof foo.#x",
+      "TSTypeQuery: typeof foo.#x",
+      "TSQualifiedName: foo.#x",
+      "PrivateIdentifier: #x",
+    ]
+  `);
+});
+
 test("an option outside its values throws", () => {
   const { program } = parse(`a;`);
   expect(() => print(program, { format: "tight" as never })).toThrow('`format` must be "pretty"');
@@ -174,6 +199,28 @@ test("a node outside the AST shapes throws, naming the field", () => {
       "`ClassBody.body` cannot be Identifier",
     ],
     [b.ReturnStatement({ argument: "x" as never }), '`ReturnStatement.argument` cannot be "x"'],
+    [
+      b.TSQualifiedName({
+        left: b.Identifier({ name: "foo" }),
+        right: { type: "UnknownName" } as never,
+      }),
+      "`TSQualifiedName.right` cannot be UnknownName",
+    ],
   ];
   for (const [node, message] of cases) expect(() => print(node)).toThrow(message);
+});
+
+test("a private segment in a namespace name is rejected", () => {
+  const file = parse("namespace Foo.Bar {}", { lang: "ts" });
+  expect(file.diagnostics).toEqual([]);
+  const [namespace] = file.program.body;
+  if (namespace?.type !== "TSModuleDeclaration" || namespace.id.type !== "TSQualifiedName") {
+    throw new Error("expected a qualified namespace name");
+  }
+  expect(namespace.id.right.type).toBe("Identifier");
+  namespace.id.right = b.PrivateIdentifier({ name: "Bar" });
+  expect(namespace.id.right).toMatchObject({ type: "PrivateIdentifier", name: "Bar" });
+  const message = "`TSQualifiedName.right` cannot be PrivateIdentifier";
+  expect(() => print(file.program)).toThrow(message);
+  expect(() => file.reanalyze()).toThrow(message);
 });

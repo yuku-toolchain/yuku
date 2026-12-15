@@ -299,10 +299,22 @@ const fields = .{
     .dialect = .{ .children = .{ .null, .any } },
 };
 
+pub const QueryName = enum { none, root, left, right };
+
+const query_names = .{
+    .ts_type_query = .{ .expr_name = QueryName.root },
+    .ts_qualified_name = .{ .left = QueryName.left, .right = QueryName.right },
+};
+
 pub const Field = struct {
     nullable: bool = false,
     open: bool = true,
     tags: []const Tag = &.{},
+    query_name: QueryName = .none,
+
+    pub fn queryTag(comptime field: Field) ?Tag {
+        return if (field.query_name == .right) .private_identifier else null;
+    }
 
     pub inline fn allows(comptime field: Field, tag: u8) bool {
         const closed = structural.bits;
@@ -314,14 +326,17 @@ pub const Field = struct {
 
 pub fn of(comptime tag: []const u8, comptime name: []const u8) Field {
     comptime {
+        const query = if (@hasField(@TypeOf(query_names), tag)) @field(query_names, tag) else .{};
+        var field: Field = .{
+            .query_name = if (@hasField(@TypeOf(query), name)) @field(query, name) else .none,
+        };
         const rules = if (@hasField(@TypeOf(fields), tag)) @field(fields, tag) else .{};
         const kinds = if (@hasField(@TypeOf(rules), name))
             @field(rules, name)
         else if (@hasField(@TypeOf(by_name), name))
             @field(by_name, name)
         else
-            return .{};
-        var field: Field = .{};
+            return field;
         var open = false;
         for (kinds) |kind| {
             if (kind == .null) {

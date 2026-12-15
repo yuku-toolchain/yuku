@@ -1046,7 +1046,7 @@ export interface TSTypeReference extends BaseNode {
 export interface TSQualifiedName extends BaseNode {
   type: "TSQualifiedName";
   left: TSTypeName;
-  right: IdentifierName;
+  right: IdentifierName | PrivateIdentifier;
 }
 
 export type TSTypeName = IdentifierReference | TSQualifiedName | ThisExpression;
