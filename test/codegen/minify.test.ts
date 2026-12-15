@@ -94,6 +94,27 @@ test("ambient boolean initializers stay literal", () => {
   const reparsedDeclaration = parse(declarationCode, { lang: "dts" });
   expect(reparsedDeclaration.diagnostics).toEqual([]);
   expect(print(reparsedDeclaration, MINIFY).code).toBe(declarationCode);
+
+  const wrappedOptions: ParseOptions = { lang: "ts" };
+  const wrappedSource = [
+    "declare const x = (false);",
+    "declare const y = false as const;",
+    "declare const z = false satisfies boolean;",
+    "declare class C { readonly x = (true); }",
+    "const r = (false);",
+    "const s = false as boolean;",
+    "const t = false satisfies boolean;",
+    "class D { x = (true); }",
+  ].join("\n");
+  const wrapped = parse(wrappedSource, wrappedOptions);
+  expect(wrapped.diagnostics).toEqual([]);
+  const { code: wrappedCode } = print(wrapped.program, MINIFY);
+  expect(wrappedCode).toMatchInlineSnapshot(
+    `"declare const x=(false);declare const y=false as const;declare const z=false satisfies boolean;declare class C{readonly x=(true)}const r=(!1);const s=!1 as boolean;const t=!1 satisfies boolean;class D{x=(!0)}"`,
+  );
+  const reparsedWrapped = parse(wrappedCode, wrappedOptions);
+  expect(reparsedWrapped.diagnostics).toEqual([]);
+  expect(print(reparsedWrapped.program, MINIFY).code).toBe(wrappedCode);
 });
 
 test("keeps banner comments around a leading semicolon", () => {

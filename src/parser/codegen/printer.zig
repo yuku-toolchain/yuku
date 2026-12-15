@@ -568,6 +568,7 @@ const Printer = struct {
                 .prec = Precedence.Relational,
                 .no_in = ctx.no_in,
                 .defer_trailing = true,
+                .ambient_initializer = ctx.ambient_initializer,
             }),
             .ts_array_type, .ts_indexed_access_type => at(
                 if (tag == .ts_array_type) node.element_type else node.object_type,
@@ -914,7 +915,9 @@ const Printer = struct {
                 self.emitAssignTarget(n.left, .{});
                 self.print(.{ sp, n.operator.toString(), sp, at(n.right, ctx.assignment()) });
             },
-            .parenthesized_expression => self.print(.{ "(", n.expression, ")" }),
+            .parenthesized_expression => self.print(.{
+                "(", at(n.expression, .{ .ambient_initializer = ctx.ambient_initializer }), ")",
+            }),
             .await_expression => self.print(.{ "await ", at(n.argument, ctx.unary()) }),
             .yield_expression => self.print(.{
                 "yield", .{ n.delegate, "*" }, restricted(n.argument, ctx.assignment()),
