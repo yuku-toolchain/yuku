@@ -665,6 +665,31 @@ fn parseWithClause(parser: *Parser) Error!ast.IndexRange {
     return attributes.finish();
 }
 
+/// The `with { ... }` clause of an ambient module declaration. Its members are
+/// separated as type literal members are, by a comma, a semicolon, or a newline.
+pub fn parseModuleWithClause(parser: *Parser) Error!ast.IndexRange {
+    try parser.advance() orelse return .empty;
+
+    if (!try parser.expect(.left_brace, "Expected '{' to start the import attributes", null)) {
+        return .empty;
+    }
+
+    const attributes = parser.list();
+    defer attributes.deinit();
+    while (!parser.at(.right_brace) and !parser.at(.eof)) {
+        try attributes.append(try parseImportAttribute(parser) orelse return .empty);
+        if (try parser.eat(.comma) orelse return .empty) continue;
+        if (try parser.eat(.semicolon) orelse return .empty) continue;
+        if (parser.current_token.hasLineTerminatorBefore()) continue;
+        break;
+    }
+
+    if (!try parser.expect(.right_brace, "Expected '}' to close the import attributes", null)) {
+        return .empty;
+    }
+    return attributes.finish();
+}
+
 fn parseImportAttribute(parser: *Parser) Error!?ast.NodeIndex {
     const start = parser.current_token.span.start;
     const tag = parser.current_token.tag;

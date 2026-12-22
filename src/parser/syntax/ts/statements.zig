@@ -11,6 +11,7 @@ const functions = @import("../functions.zig");
 const expressions = @import("../expressions.zig");
 const variables = @import("../variables.zig");
 const class = @import("../class.zig");
+const modules = @import("../modules.zig");
 const types = @import("types.zig");
 
 pub const Modifiers = struct {
@@ -431,6 +432,12 @@ fn parseModuleDeclaration(
         const head = try literals.parseBindingIdentifier(parser) orelse return null;
         break :name try types.extendQualifiedName(parser, head) orelse return null;
     };
+    var attributes: ast.IndexRange = .empty;
+    var has_attributes = false;
+    if (kind == .module and parser.tree.data(id) == .string_literal and parser.at(.with)) {
+        attributes = try modules.parseModuleWithClause(parser);
+        has_attributes = true;
+    }
     const body: ast.NodeIndex = if (parser.at(.left_brace))
         try parseModuleBlock(parser) orelse return null
     else
@@ -438,9 +445,11 @@ fn parseModuleDeclaration(
 
     const data: ast.NodeData = .{ .ts_module_declaration = .{
         .id = id,
+        .attributes = attributes,
         .body = body,
         .kind = kind,
         .declare = modifiers.declare,
+        .has_attributes = has_attributes,
     } };
     if (body != .null) return try parser.finish(start, data);
 

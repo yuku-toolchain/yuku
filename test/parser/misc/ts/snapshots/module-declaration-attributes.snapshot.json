@@ -1,0 +1,541 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 587,
+    "sourceType": "script",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "TSModuleDeclaration",
+        "start": 0,
+        "end": 105,
+        "id": {
+          "type": "Literal",
+          "start": 15,
+          "end": 18,
+          "value": "*",
+          "raw": "\"*\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 26,
+            "end": 37,
+            "key": {
+              "type": "Identifier",
+              "start": 26,
+              "end": 30,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 32,
+              "end": 37,
+              "value": "css",
+              "raw": "\"css\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 40,
+          "end": 105,
+          "body": [
+            {
+              "type": "VariableDeclaration",
+              "start": 46,
+              "end": 75,
+              "kind": "const",
+              "declarations": [
+                {
+                  "type": "VariableDeclarator",
+                  "start": 52,
+                  "end": 74,
+                  "id": {
+                    "type": "Identifier",
+                    "start": 52,
+                    "end": 74,
+                    "name": "content",
+                    "decorators": [],
+                    "typeAnnotation": {
+                      "type": "TSTypeAnnotation",
+                      "start": 59,
+                      "end": 74,
+                      "typeAnnotation": {
+                        "type": "TSTypeReference",
+                        "start": 61,
+                        "end": 74,
+                        "typeName": {
+                          "type": "Identifier",
+                          "start": 61,
+                          "end": 74,
+                          "name": "CSSStyleSheet",
+                          "decorators": [],
+                          "optional": false,
+                          "typeAnnotation": null
+                        },
+                        "typeArguments": null
+                      }
+                    },
+                    "optional": false
+                  },
+                  "init": null,
+                  "definite": false
+                }
+              ],
+              "declare": false
+            },
+            {
+              "type": "ExportDefaultDeclaration",
+              "start": 80,
+              "end": 103,
+              "declaration": {
+                "type": "Identifier",
+                "start": 95,
+                "end": 102,
+                "name": "content",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "exportKind": "value"
+            }
+          ]
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 107,
+        "end": 206,
+        "id": {
+          "type": "Literal",
+          "start": 122,
+          "end": 125,
+          "value": "*",
+          "raw": "\"*\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 133,
+            "end": 145,
+            "key": {
+              "type": "Identifier",
+              "start": 133,
+              "end": 137,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 139,
+              "end": 145,
+              "value": "text",
+              "raw": "\"text\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 148,
+          "end": 206,
+          "body": [
+            {
+              "type": "VariableDeclaration",
+              "start": 154,
+              "end": 176,
+              "kind": "const",
+              "declarations": [
+                {
+                  "type": "VariableDeclarator",
+                  "start": 160,
+                  "end": 175,
+                  "id": {
+                    "type": "Identifier",
+                    "start": 160,
+                    "end": 175,
+                    "name": "content",
+                    "decorators": [],
+                    "typeAnnotation": {
+                      "type": "TSTypeAnnotation",
+                      "start": 167,
+                      "end": 175,
+                      "typeAnnotation": {
+                        "type": "TSStringKeyword",
+                        "start": 169,
+                        "end": 175
+                      }
+                    },
+                    "optional": false
+                  },
+                  "init": null,
+                  "definite": false
+                }
+              ],
+              "declare": false
+            },
+            {
+              "type": "ExportDefaultDeclaration",
+              "start": 181,
+              "end": 204,
+              "declaration": {
+                "type": "Identifier",
+                "start": 196,
+                "end": 203,
+                "name": "content",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "exportKind": "value"
+            }
+          ]
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 208,
+        "end": 312,
+        "id": {
+          "type": "Literal",
+          "start": 223,
+          "end": 226,
+          "value": "*",
+          "raw": "\"*\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 234,
+            "end": 247,
+            "key": {
+              "type": "Identifier",
+              "start": 234,
+              "end": 238,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 240,
+              "end": 247,
+              "value": "bytes",
+              "raw": "\"bytes\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 250,
+          "end": 312,
+          "body": [
+            {
+              "type": "VariableDeclaration",
+              "start": 256,
+              "end": 282,
+              "kind": "const",
+              "declarations": [
+                {
+                  "type": "VariableDeclarator",
+                  "start": 262,
+                  "end": 281,
+                  "id": {
+                    "type": "Identifier",
+                    "start": 262,
+                    "end": 281,
+                    "name": "content",
+                    "decorators": [],
+                    "typeAnnotation": {
+                      "type": "TSTypeAnnotation",
+                      "start": 269,
+                      "end": 281,
+                      "typeAnnotation": {
+                        "type": "TSTypeReference",
+                        "start": 271,
+                        "end": 281,
+                        "typeName": {
+                          "type": "Identifier",
+                          "start": 271,
+                          "end": 281,
+                          "name": "Uint8Array",
+                          "decorators": [],
+                          "optional": false,
+                          "typeAnnotation": null
+                        },
+                        "typeArguments": null
+                      }
+                    },
+                    "optional": false
+                  },
+                  "init": null,
+                  "definite": false
+                }
+              ],
+              "declare": false
+            },
+            {
+              "type": "ExportDefaultDeclaration",
+              "start": 287,
+              "end": 310,
+              "declaration": {
+                "type": "Identifier",
+                "start": 302,
+                "end": 309,
+                "name": "content",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "exportKind": "value"
+            }
+          ]
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 314,
+        "end": 360,
+        "id": {
+          "type": "Literal",
+          "start": 329,
+          "end": 337,
+          "value": "*.json",
+          "raw": "\"*.json\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 345,
+            "end": 357,
+            "key": {
+              "type": "Identifier",
+              "start": 345,
+              "end": 349,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 351,
+              "end": 357,
+              "value": "json",
+              "raw": "\"json\""
+            }
+          }
+        ]
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 361,
+        "end": 393,
+        "id": {
+          "type": "Literal",
+          "start": 376,
+          "end": 385,
+          "value": "*.empty",
+          "raw": "\"*.empty\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": []
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 394,
+        "end": 461,
+        "id": {
+          "type": "Literal",
+          "start": 409,
+          "end": 423,
+          "value": "*.semicolons",
+          "raw": "\"*.semicolons\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 431,
+            "end": 443,
+            "key": {
+              "type": "Identifier",
+              "start": 431,
+              "end": 435,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 437,
+              "end": 443,
+              "value": "text",
+              "raw": "\"text\""
+            }
+          },
+          {
+            "type": "ImportAttribute",
+            "start": 445,
+            "end": 456,
+            "key": {
+              "type": "Identifier",
+              "start": 445,
+              "end": 449,
+              "name": "mode",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 451,
+              "end": 456,
+              "value": "raw",
+              "raw": "\"raw\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 459,
+          "end": 461,
+          "body": []
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 462,
+        "end": 533,
+        "id": {
+          "type": "Literal",
+          "start": 477,
+          "end": 488,
+          "value": "*.newline",
+          "raw": "\"*.newline\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 500,
+            "end": 512,
+            "key": {
+              "type": "Identifier",
+              "start": 500,
+              "end": 504,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 506,
+              "end": 512,
+              "value": "text",
+              "raw": "\"text\""
+            }
+          },
+          {
+            "type": "ImportAttribute",
+            "start": 517,
+            "end": 528,
+            "key": {
+              "type": "Identifier",
+              "start": 517,
+              "end": 521,
+              "name": "mode",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 523,
+              "end": 528,
+              "value": "raw",
+              "raw": "\"raw\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 531,
+          "end": 533,
+          "body": []
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 534,
+        "end": 586,
+        "id": {
+          "type": "Literal",
+          "start": 549,
+          "end": 559,
+          "value": "*.quoted",
+          "raw": "\"*.quoted\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 567,
+            "end": 581,
+            "key": {
+              "type": "Literal",
+              "start": 567,
+              "end": 573,
+              "value": "type",
+              "raw": "\"type\""
+            },
+            "value": {
+              "type": "Literal",
+              "start": 575,
+              "end": 581,
+              "value": "text",
+              "raw": "\"text\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 584,
+          "end": 586,
+          "body": []
+        }
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": []
+}

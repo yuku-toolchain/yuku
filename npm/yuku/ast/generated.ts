@@ -139,7 +139,7 @@ export const CHILD_KEYS: Record<string, string[]> = {
   TSEnumDeclaration: ["id", "body"],
   TSEnumBody: ["members"],
   TSEnumMember: ["id", "initializer"],
-  TSModuleDeclaration: ["id", "body"],
+  TSModuleDeclaration: ["id", "attributes", "body"],
   TSModuleBlock: ["body"],
   TSParameterProperty: ["decorators", "parameter"],
   TSAsExpression: ["expression", "typeAnnotation"],
@@ -545,6 +545,7 @@ export const CHILD_VISITORS: Record<string, ChildVisitor> = {
     v(s, n.initializer, "initializer"),
   TSModuleDeclaration: (n, v, s) =>
     v(s, n.id, "id") &&
+    v(s, n.attributes, "attributes") &&
     v(s, n.body, "body"),
   TSModuleBlock: (n, v, s) =>
     v(s, n.body, "body"),
