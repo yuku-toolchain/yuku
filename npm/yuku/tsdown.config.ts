@@ -11,7 +11,7 @@ export default defineConfig({
     "wasm/read": "core/wasm/read.ts",
   },
   outDir: "dist",
-  copy: [{ from: "core/wasm/bun.cjs", to: "dist/wasm" }],
+  copy: { from: "core/wasm/bun.js", to: "dist/wasm" },
   clean: true,
   format: "esm",
   platform: "neutral",
