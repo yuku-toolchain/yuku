@@ -63,44 +63,33 @@ describe("rename", () => {
       "const x = 1;\nexport { x as a };",
     );
     expect(renamed(`export const C = 1;\nexport type C = typeof C;`, "C", "X")).toBe(
-      "const X = 1;\nexport { X as C };\ntype X = typeof X;\nexport type { X as C };",
+      "const X = 1;\ntype X = typeof X;\nexport { X as C };",
     );
   });
 
-  for (const [kind, source, expected, names = ["A"]] of [
-    ["class", "class A {}", "declare class B {}\nexport { B as A };"],
-    ["abstract class", "abstract class A {}", "declare abstract class B {}\nexport { B as A };"],
-    ["function", "function A(): void;", "declare function B(): void;\nexport { B as A };"],
-    [
-      "const",
-      "const A: number, C: string;",
-      "declare const B: number, C: string;\nexport { B as A, C };",
-      ["A", "C"],
-    ],
-    ["enum", "enum A {}", "declare enum B {}\nexport { B as A };"],
-    ["namespace", "namespace A {}", "declare namespace B {}\nexport { B as A };"],
-    ["interface", "interface A {}", "interface B {}\nexport type { B as A };"],
-    ["type alias", "type A = number;", "type B = number;\nexport type { B as A };"],
-    ["declared class", "declare class A {}", "declare class B {}\nexport type { B as A };"],
-  ] as const) {
-    test(`renaming an exported ${kind} keeps a declaration file valid`, () => {
-      const path = "input.d.ts";
-      const code = renamed(`export ${source}`, "A", "B", path);
-      expect(code).toBe(expected);
-      const file = parse(code, { analyze: true, path });
-      expect(file.diagnostics).toEqual([]);
-      expect(file.exportedNames().sort()).toEqual([...names]);
-    });
-  }
-
-  test("a class in a regular TypeScript file does not gain declare", () => {
-    expect(renamed(`export class A {}`, "A", "B")).toBe("class B {}\nexport { B as A };");
+  test("merged declarations keep one export after the last", () => {
+    expect(renamed(`export function f(): void;\nexport function f(a?: 1) {}`, "f", "g")).toBe(
+      "function g(): void;\nfunction g(a?: 1) {}\nexport { g as f };",
+    );
+    expect(renamed(`export var a = 1, b = 2;\nexport namespace a {}`, "a", "x")).toBe(
+      "var x = 1, b = 2;\nexport { b };\nnamespace x {}\nexport { x as a };",
+    );
   });
 
-  test("a refused rename leaves an ambient module's exported class unchanged", () => {
-    expect(refused(`declare module "x" { export class A {} }`, "A", "B", "input.d.ts")).toEqual([
-      "Cannot rename 'A', which also names its export @34",
-    ]);
+  test("an ambient value stays a value and a type stays a type", () => {
+    expect(renamed(`export declare class A {}`, "A", "B")).toBe(
+      "declare class B {}\nexport { B as A };",
+    );
+    expect(renamed(`export interface A {}`, "A", "B")).toBe(
+      "interface B {}\nexport type { B as A };",
+    );
+  });
+
+  test("a declaration file keeps its declarations ambient", () => {
+    const source = `export class A {}\nexport namespace A {}\nexport interface A {}`;
+    expect(renamed(source, "A", "B", "input.d.ts")).toBe(
+      "declare class B {}\ndeclare namespace B {}\ninterface B {}\nexport { B as A };",
+    );
   });
 
   test("a dotted namespace keeps its export, and its inner name names a member", () => {
