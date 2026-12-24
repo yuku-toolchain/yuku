@@ -250,6 +250,7 @@ const fields = .{
     },
     .ts_module_declaration = .{
         .id = .{ .binding_identifier, .string_literal, .ts_qualified_name },
+        .attributes = .{.import_attribute},
         .body = .{ .null, .ts_module_block },
     },
     .ts_global_declaration = .{ .id = .{.identifier_name}, .body = .{.ts_module_block} },

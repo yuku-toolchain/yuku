@@ -63,7 +63,32 @@ describe("rename", () => {
       "const x = 1;\nexport { x as a };",
     );
     expect(renamed(`export const C = 1;\nexport type C = typeof C;`, "C", "X")).toBe(
-      "const X = 1;\nexport { X as C };\ntype X = typeof X;\nexport type { X as C };",
+      "const X = 1;\ntype X = typeof X;\nexport { X as C };",
+    );
+  });
+
+  test("merged declarations keep one export after the last", () => {
+    expect(renamed(`export function f(): void;\nexport function f(a?: 1) {}`, "f", "g")).toBe(
+      "function g(): void;\nfunction g(a?: 1) {}\nexport { g as f };",
+    );
+    expect(renamed(`export var a = 1, b = 2;\nexport namespace a {}`, "a", "x")).toBe(
+      "var x = 1, b = 2;\nexport { b };\nnamespace x {}\nexport { x as a };",
+    );
+  });
+
+  test("an ambient value stays a value and a type stays a type", () => {
+    expect(renamed(`export declare class A {}`, "A", "B")).toBe(
+      "declare class B {}\nexport { B as A };",
+    );
+    expect(renamed(`export interface A {}`, "A", "B")).toBe(
+      "interface B {}\nexport type { B as A };",
+    );
+  });
+
+  test("a declaration file keeps its declarations ambient", () => {
+    const source = `export class A {}\nexport namespace A {}\nexport interface A {}`;
+    expect(renamed(source, "A", "B", "input.d.ts")).toBe(
+      "declare class B {}\ndeclare namespace B {}\ninterface B {}\nexport { B as A };",
     );
   });
 

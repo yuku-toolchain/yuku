@@ -65,6 +65,7 @@ pub fn generate(allocator: Allocator, tree: *const Tree, options: Options) Alloc
         .node_data = tree.nodes.items(.data),
         .options = options,
         .comments_on = options.comments != .none and tree.comment_index.owners.items.len > 0,
+        .in_ambient = tree.lang == .dts,
         .out = try .init(
             allocator,
             options.format == .pretty,
@@ -168,6 +169,7 @@ const Printer = struct {
     skip_leading_of: NodeIndex = .null,
     defer_trailing_of: NodeIndex = .null,
     in_assign_target: bool = false,
+    in_ambient: bool,
     in_prologue: bool = false,
     restricted: ?*bool = null,
     restricted_len: usize = 0,
@@ -691,7 +693,10 @@ const Printer = struct {
         const precedence = switch (tag) {
             .logical_expression, .binary_expression => node.operator.toToken().precedence(),
             // minify's `!0` ranks as unary
-            .boolean_literal => if (self.options.minify) Precedence.Unary else Precedence.Grouping,
+            .boolean_literal => if (self.minifiesBooleans())
+                Precedence.Unary
+            else
+                Precedence.Grouping,
             else => fixed,
         };
         return required or precedence < ctx.prec;
@@ -828,6 +833,20 @@ const Printer = struct {
         n: anytype,
         ctx: Ctx,
     ) void {
+        const enters_ambient = switch (tag) {
+            .variable_declaration,
+            .class,
+            .property_definition,
+            .ts_module_declaration,
+            .ts_global_declaration,
+            => n.declare and !self.in_ambient,
+            else => false,
+        };
+        if (enters_ambient) self.in_ambient = true;
+        defer if (enters_ambient) {
+            self.in_ambient = false;
+        };
+
         switch (tag) {
             .formal_parameters, .formal_parameter => {
                 std.debug.panic("codegen: {s} is emitted by its parent", .{@tagName(tag)});
@@ -1416,8 +1435,13 @@ const Printer = struct {
         self.out.writeNumber(utils.shortestDecimal(cleaned, &shortest_buf));
     }
 
+    // an ambient initializer has to be a literal
+    fn minifiesBooleans(self: *const Self) bool {
+        return self.options.minify and !self.in_ambient;
+    }
+
     fn emit_boolean_literal(self: *Self, lit: *const ast.BooleanLiteral) void {
-        if (self.options.minify) return self.out.writeStr(if (lit.value) "!0" else "!1");
+        if (self.minifiesBooleans()) return self.out.writeStr(if (lit.value) "!0" else "!1");
         self.out.writeStr(if (lit.value) "true" else "false");
     }
 
@@ -1831,6 +1855,10 @@ const Printer = struct {
 
     fn emit_ts_module_declaration(self: *Self, d: *const ast.TSModuleDeclaration) void {
         self.print(.{ .{ d.declare, "declare " }, d.kind.toString(), " ", d.id });
+        if (d.has_attributes) {
+            self.out.writeStr(" with {");
+            self.printBraced(self.tree.extra(d.attributes), .null);
+        }
         if (d.body != .null) self.print(.{ sp, d.body }) else self.softSemi();
     }
 

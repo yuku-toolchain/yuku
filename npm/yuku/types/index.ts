@@ -1339,6 +1339,7 @@ export type TSEnumMemberName = IdentifierName | StringLiteral | TemplateLiteral;
 export interface TSModuleDeclaration extends BaseNode {
   type: "TSModuleDeclaration";
   id: BindingIdentifier | StringLiteral | TSQualifiedName | IdentifierName;
+  attributes?: ImportAttribute[];
   body?: TSModuleBlock;
   kind: TSModuleDeclarationKind;
   declare: boolean;

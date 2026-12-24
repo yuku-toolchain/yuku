@@ -89,7 +89,7 @@ fn parseImportSource(
     import_kind: ast.ImportOrExportKind,
 ) Error!?ast.NodeIndex {
     const source = try parseModuleSpecifier(parser) orelse return null;
-    const attributes = try parseWithClause(parser);
+    const attributes = try parseWithClause(parser, .statement);
 
     return parser.finishStatement(start, .{ .import_declaration = .{
         .specifiers = specifiers,
@@ -401,7 +401,7 @@ fn parseExportAllDeclaration(
     )) return null;
 
     const source = try parseModuleSpecifier(parser) orelse return null;
-    const attributes = try parseWithClause(parser);
+    const attributes = try parseWithClause(parser, .statement);
 
     return parser.finishStatement(start, .{ .export_all_declaration = .{
         .exported = exported,
@@ -439,7 +439,7 @@ fn parseExportNamedFromClause(
     var attributes: ast.IndexRange = .empty;
     if (try parser.eat(.from) orelse return null) {
         source = try parseModuleSpecifier(parser) orelse return null;
-        attributes = try parseWithClause(parser);
+        attributes = try parseWithClause(parser, .statement);
     } else {
         try resolveLocalExportSpecifiers(parser, specifiers, first_tags.items());
     }
@@ -646,7 +646,10 @@ fn parseModuleSpecifier(parser: *Parser) Error!?ast.NodeIndex {
     return literals.parseStringLiteral(parser);
 }
 
-fn parseWithClause(parser: *Parser) Error!ast.IndexRange {
+pub fn parseWithClause(
+    parser: *Parser,
+    comptime owner: enum { statement, ambient_module },
+) Error!ast.IndexRange {
     const is_assert = parser.at(.assert) and !parser.current_token.hasLineTerminatorBefore();
     if (!parser.at(.with) and !is_assert) return .empty;
     try parser.advance() orelse return .empty;
@@ -657,7 +660,13 @@ fn parseWithClause(parser: *Parser) Error!ast.IndexRange {
 
     const attributes = parser.list();
     defer attributes.deinit();
-    try attributes.parseSeparated(.right_brace, parseImportAttribute, .{}) orelse return .empty;
+    while (!parser.at(.right_brace) and !parser.at(.eof)) {
+        try attributes.append(try parseImportAttribute(parser) orelse return .empty);
+        if (try parser.eat(.comma) orelse return .empty) continue;
+        if (owner == .statement) break;
+        if (try parser.eat(.semicolon) orelse return .empty) continue;
+        if (!parser.current_token.hasLineTerminatorBefore()) break;
+    }
 
     if (!try parser.expect(.right_brace, "Expected '}' to close the import attributes", null)) {
         return .empty;
