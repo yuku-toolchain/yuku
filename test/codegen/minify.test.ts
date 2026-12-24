@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { parse, print } from "yuku";
 import { gen } from "./helpers";
 
 const MINIFY = { minify: true } as const;
@@ -26,6 +27,21 @@ const g = 1234.5;`,
   ).toMatchInlineSnapshot(
     `"const a=1e21;const b=1e-4;const c=15e5;const d=1234e5;const e=.5;const f=1e3;const g=1234.5"`,
   );
+});
+
+test("keeps booleans literal in ambient declarations", () => {
+  const source = `declare const a = false;
+declare class C { readonly a = true; }
+class D { declare readonly a = true; b = true; }
+declare namespace N { namespace M { const a = true; } }
+declare module "m" { const a = true; }
+declare global { const a = true; }
+const b = true ** 2;`;
+  expect(gen(source, MINIFY)).toMatchInlineSnapshot(
+    `"declare const a=false;declare class C{readonly a=true}class D{declare readonly a=true;b=!0}declare namespace N{namespace M{const a=true}}declare module"m"{const a=true}declare global{const a=true}const b=(!0)**2"`,
+  );
+  const declarations = parse("export const a = true;", { lang: "dts" });
+  expect(print(declarations, MINIFY).code).toBe("export const a=true");
 });
 
 test("escapes script-close sequences in strings and untagged templates", () => {
