@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { Core, parse, print, type ParseOptions, type SourceFile } from "yuku";
 import { astDiffPath } from "../ast-helpers-for-test";
 import { corpusAndProjectFiles, corpusPresent, forEachCorpusFile } from "../corpus";
@@ -71,7 +73,7 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
   });
 
   test("loads for this platform and parses in place of WebAssembly", () => {
-    const loaded = child(`
+    const output = child(`
       const dlopen = process.dlopen;
       const paths = [];
       const calls = [];
@@ -92,9 +94,15 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
       print(file);
       file.reanalyze();
       print(file);
-      console.log(JSON.stringify({ paths, calls }));
+      const inline = require.resolve("./npm/yuku/dist/wasm/inline.js");
+      console.log(JSON.stringify({ paths, calls, loaded: inline in require.cache }));
     `);
-    const { paths, calls } = JSON.parse(loaded) as { paths: string[]; calls: string[] };
+    const { paths, calls, loaded } = JSON.parse(output) as {
+      paths: string[];
+      calls: string[];
+      loaded: boolean;
+    };
+    expect(loaded).toBe(false);
     expect(paths).toHaveLength(1);
     expect(paths[0]!.replaceAll("\\", "/").endsWith(addon)).toBe(true);
     expect(calls).toEqual(["parse", "analyze", "printSource", "analyzeTree", "printTree"]);
@@ -145,16 +153,48 @@ test("only runtimes with the node condition load an addon, each from its own pac
   }
 });
 
-test("the package parses with WebAssembly where no addon loads", () => {
+function checkFallback(entry: string): void {
   const output = child(`
     process.dlopen = () => {
       throw new Error("native addons are not supported here");
     };
-    const { parse } = await import("yuku");
+    let compiled = 0;
+    WebAssembly.Module = new Proxy(WebAssembly.Module, {
+      construct(target, args) {
+        compiled++;
+        return Reflect.construct(target, args);
+      },
+    });
+    const { parse } = await import(${JSON.stringify(entry)});
+    const before = compiled;
     const file = parse("let é = 1;", { analyze: true });
-    console.log(JSON.stringify([file.program.body[0].end, file.bindings.map((b) => b.name)]));
+    const end = file.program.body[0].end;
+    const names = file.bindings.map((b) => b.name);
+    const count = parse("let a; let b;").program.body.length;
+    console.log(JSON.stringify([before, compiled, end, names, count]));
   `);
-  expect(JSON.parse(output)).toEqual([10, ["é"]]);
+  expect(JSON.parse(output)).toEqual([0, 1, 10, ["é"], 2]);
+}
+
+test("the package compiles WebAssembly once on first use where no addon loads", () => {
+  checkFallback("yuku");
+});
+
+test("Bun bundles keep the WebAssembly fallback without the package on disk", async () => {
+  const outdir = mkdtempSync(join(tmpdir(), "yuku-"));
+  try {
+    for (const minify of [false, true]) {
+      const build = await Bun.build({
+        entrypoints: [require.resolve("yuku")],
+        target: "bun",
+        minify,
+        outdir,
+      });
+      checkFallback(pathToFileURL(build.outputs[0]!.path).href);
+    }
+  } finally {
+    rmSync(outdir, { recursive: true, force: true });
+  }
 });
 
 describe.skipIf(!shipsAddon || !corpusPresent())("the Node-API addon across the corpus", () => {

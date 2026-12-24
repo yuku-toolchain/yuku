@@ -22,7 +22,8 @@ test("each runtime loads the wasm in the form it allows", () => {
   const loaders = imports["#wasm"];
   expect(Object.keys(loaders).join()).toBe("workerd,edge-light,bun,deno,module,node,default");
   expect(loaders["edge-light"]).toBe(loaders.workerd);
-  expect(new Set([loaders.bun, loaders.deno, loaders.module, loaders.default]).size).toBe(1);
+  expect(new Set([loaders.deno, loaders.module, loaders.default]).size).toBe(1);
+  expect(loaders.bun).not.toBe(loaders.default);
   const loader = readFileSync(new URL(loaders.workerd, manifest), "utf8");
   expect(loader).toContain('"@yuku-toolchain/wasm/yuku.wasm?module"');
   expect(loader).not.toContain("new WebAssembly.Module");
