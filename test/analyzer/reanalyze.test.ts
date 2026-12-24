@@ -70,6 +70,14 @@ describe("reanalyze", () => {
     expect(file.bindings.map((binding) => binding.name)).toEqual(["a"]);
   });
 
+  test("a private name in a namespace path declares nothing", () => {
+    const file = parse("namespace A.B {}", { lang: "ts", analyze: true });
+    const [path] = nodesOf(file.program, "TSQualifiedName");
+    path!.right = b.PrivateIdentifier({ name: "B" });
+    file.reanalyze();
+    expect(file.bindings.map((binding) => binding.name)).toEqual(["A"]);
+  });
+
   test("a file of a project relinks the project", () => {
     const project = projectOf({
       "a.ts": `export const value = 1;`,

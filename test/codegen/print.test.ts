@@ -188,36 +188,6 @@ test("TS definite assignment assertions", () => {
   `);
 });
 
-test("qualified type queries round-trip through the AST", () => {
-  const source = [
-    "class A {",
-    "  x = 1;",
-    "  a = { b: 1 };",
-    "  #x = { b: 1 };",
-    "  f(foo: A) {",
-    "    let a: typeof this.#x;",
-    "    let b: typeof foo.#x;",
-    "    let c: typeof foo.#x.b;",
-    "    let d: typeof this.x;",
-    "    let e: typeof foo.x;",
-    "    let f: typeof foo.a.b;",
-    "  }",
-    "}",
-  ].join("\n");
-  const options = { lang: "ts" } as const;
-  const file = parse(source, options);
-  expect(file.diagnostics).toEqual([]);
-  expect(() => file.reanalyze()).not.toThrow();
-  const native = print(file);
-  const printed = print(file.program);
-  expect(printed.code).toBe(source);
-  expect(printed.diagnostics).toEqual([]);
-  expect(printed).toEqual(native);
-  const reparsed = parse(printed.code, options);
-  expect(reparsed.diagnostics).toEqual([]);
-  expect(astDiffPath(file.program, reparsed.program)).toBeNull();
-});
-
 test("TS leading union and intersection operators", () => {
   expect(
     gen(

@@ -1,0 +1,102 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 33,
+    "sourceType": "script",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "ClassDeclaration",
+        "start": 0,
+        "end": 32,
+        "decorators": [],
+        "id": {
+          "type": "Identifier",
+          "start": 6,
+          "end": 7,
+          "name": "A",
+          "decorators": [],
+          "typeAnnotation": null,
+          "optional": false
+        },
+        "superClass": null,
+        "body": {
+          "type": "ClassBody",
+          "start": 8,
+          "end": 32,
+          "body": [
+            {
+              "type": "PropertyDefinition",
+              "start": 12,
+              "end": 30,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 12,
+                "end": 13,
+                "name": "a",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "value": null,
+              "computed": false,
+              "static": false,
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
+                "start": 13,
+                "end": 29,
+                "typeAnnotation": {
+                  "type": "TSTypeQuery",
+                  "start": 15,
+                  "end": 29,
+                  "exprName": {
+                    "type": "TSQualifiedName",
+                    "start": 22,
+                    "end": 29,
+                    "left": {
+                      "type": "ThisExpression",
+                      "start": 22,
+                      "end": 26
+                    },
+                    "right": {
+                      "type": "PrivateIdentifier",
+                      "start": 27,
+                      "end": 29,
+                      "name": "x"
+                    }
+                  },
+                  "typeArguments": null
+                }
+              },
+              "declare": false,
+              "override": false,
+              "optional": false,
+              "definite": false,
+              "readonly": false,
+              "accessibility": null
+            }
+          ]
+        },
+        "typeParameters": null,
+        "superTypeArguments": null,
+        "implements": [],
+        "abstract": false,
+        "declare": false
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "Private field '#x' must be declared in an enclosing class",
+      "path": null,
+      "start": 27,
+      "end": 29,
+      "labels": [],
+      "help": null
+    }
+  ]
+}

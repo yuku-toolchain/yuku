@@ -169,6 +169,7 @@ const COMMENT_SNIPPETS: Record<"js" | "jsx" | "ts" | "tsx", string[]> = {
     "type A = [a: string, b?: number, ...c[], string?];",
     "type A = string[] | number & boolean;",
     "type A = keyof typeof x;",
+    "class A { #x = 1; y: typeof this.#x.z; }",
     "type A = (a: string) => void;",
     "type A = abstract new () => X;",
     "type A<T> = T extends infer U extends string ? U : never;",

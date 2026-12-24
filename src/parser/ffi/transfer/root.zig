@@ -424,9 +424,6 @@ pub fn unpack(gpa: std.mem.Allocator, tree: *ast.Tree, encoded: Encoded) Error!v
 
     try tree.extras.appendSlice(arena, @ptrCast(encoded.extras));
     try tree.nodes.ensureTotalCapacity(arena, encoded.nodes.len);
-    const query_names = try gpa.alloc(QueryState, encoded.nodes.len);
-    defer gpa.free(query_names);
-    @memset(query_names, .none);
     var reader: Reader = .{
         .nodes = encoded.nodes,
         .extras = tree.extras.items,
@@ -434,16 +431,12 @@ pub fn unpack(gpa: std.mem.Allocator, tree: *ast.Tree, encoded: Encoded) Error!v
         .strings = &tree.strings.extra,
         .source = if (tree.source.len == 0) null else &source_bytes,
         .strings_base = @intCast(tree.source.len),
-        .query_names = query_names,
     };
     for (encoded.nodes, 0..) |*n, index| {
         tree.nodes.appendAssumeCapacity(.{
             .data = try reader.node(n, @intCast(index)),
             .span = reader.span(n.span_start, n.span_end),
         });
-    }
-    for (query_names, 0..) |state, index| {
-        if (state == .pending and index != encoded.nodes.len - 1) return error.InvalidTree;
     }
     for (encoded.comments) |*c| {
         if (c.node >= encoded.nodes.len) return error.InvalidTree;
@@ -458,8 +451,6 @@ pub fn unpack(gpa: std.mem.Allocator, tree: *ast.Tree, encoded: Encoded) Error!v
     tree.root = @fromBackingInt(@as(u32, @intCast(encoded.nodes.len - 1)));
 }
 
-const QueryState = enum { none, pending, linked };
-
 const Reader = struct {
     nodes: []const PackedNode,
     extras: []const ast.NodeIndex,
@@ -467,8 +458,6 @@ const Reader = struct {
     strings: *std.ArrayList(u8),
     source: ?*const utf16.Bytes,
     strings_base: u32,
-    // A private segment needs a path of `left` fields up to a type query's `expr_name`.
-    query_names: []QueryState,
 
     fn node(reader: *Reader, n: *const PackedNode, index: u32) Error!ast.NodeData {
         switch (try enumOf(schema.Tag, n.tag)) {
@@ -524,21 +513,7 @@ const Reader = struct {
     ) Error!ast.NodeIndex {
         const child_index: ast.NodeIndex = @fromBackingInt(slot);
         if (child_index == .null) return if (field.nullable) .null else error.InvalidTree;
-        if (slot >= index) return error.InvalidTree;
-        const tag = reader.nodes[slot].tag;
-        const query_private = if (comptime field.queryTag()) |allowed| tag == @backingInt(allowed) else false;
-        if (!query_private and !field.allows(tag)) return error.InvalidTree;
-        if (query_private) reader.query_names[index] = .pending;
-        if (tag == @backingInt(ast.NodeTag.ts_qualified_name) and reader.query_names[slot] != .none) {
-            switch (comptime field.query_name) {
-                .root => reader.query_names[slot] = .linked,
-                .left => {
-                    reader.query_names[slot] = .linked;
-                    reader.query_names[index] = .pending;
-                },
-                else => return error.InvalidTree,
-            }
-        }
+        if (slot >= index or !field.allows(reader.nodes[slot].tag)) return error.InvalidTree;
         return child_index;
     }
 

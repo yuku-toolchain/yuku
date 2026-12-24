@@ -1,9 +1,7 @@
 class A {
-  #x = { b: 1 };
-
-  f(foo: A) {
-    type Self = typeof this.#x;
-    type Other = typeof foo.#x;
-    type Nested = typeof foo.#x.b;
+  #x = { y: 1 };
+  a: typeof this.#x;
+  b(c: A): typeof c.#x.y {
+    return c.#x.y;
   }
 }

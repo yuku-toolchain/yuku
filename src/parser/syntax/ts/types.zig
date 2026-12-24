@@ -560,7 +560,8 @@ fn parseNamedTupleMember(parser: *Parser) Error!?ast.NodeIndex {
 }
 
 fn parseTypeReference(parser: *Parser) Error!?ast.NodeIndex {
-    const type_name = try @call(.always_inline, parseEntityName, .{ parser, false }) orelse return null;
+    const type_name = try @call(.always_inline, parseEntityName, .{ parser, .public }) orelse
+        return null;
     const type_arguments = try parseTypeArgumentsAfterEntityName(parser);
     return try parser.finishAt(
         parser.tree.span(type_name).start,
@@ -574,7 +575,7 @@ fn parseTypeQuery(parser: *Parser) Error!?ast.NodeIndex {
     const expr_name = try (if (parser.at(.import))
         parseImportType(parser)
     else
-        parseEntityName(parser, true)) orelse return null;
+        parseEntityName(parser, .private)) orelse return null;
 
     // an import type parses its own `<>`
     const type_arguments = if (parser.tree.data(expr_name) == .ts_import_type)
@@ -610,7 +611,7 @@ fn parseImportType(parser: *Parser) Error!?ast.NodeIndex {
     var qualifier: ast.NodeIndex = .null;
     if (try parser.eat(.dot) orelse return null) {
         const head = try parseQualifiedSegment(parser) orelse return null;
-        qualifier = try extendQualifiedName(parser, head) orelse return null;
+        qualifier = try extendQualifiedName(parser, head, .public) orelse return null;
     }
     const type_arguments = try parseTypeArguments(parser);
 
@@ -628,7 +629,7 @@ fn parseImportType(parser: *Parser) Error!?ast.NodeIndex {
     } }, .{ .start = start, .end = end });
 }
 
-fn parseEntityName(parser: *Parser, comptime allow_private: bool) Error!?ast.NodeIndex {
+fn parseEntityName(parser: *Parser, comptime names: SegmentNames) Error!?ast.NodeIndex {
     const token = parser.current_token;
     if (!token.tag.isIdentifierLike()) return parser.failExpected(
         "Expected an identifier",
@@ -642,7 +643,7 @@ fn parseEntityName(parser: *Parser, comptime allow_private: bool) Error!?ast.Nod
     try parser.advanceWithoutEscapeCheck() orelse return null;
 
     if (!parser.at(.dot)) return head;
-    return extendQualifiedNameImpl(parser, head, allow_private);
+    return extendQualifiedName(parser, head, names);
 }
 
 fn parseQualifiedSegment(parser: *Parser) Error!?ast.NodeIndex {
@@ -656,14 +657,16 @@ fn parseQualifiedSegment(parser: *Parser) Error!?ast.NodeIndex {
     return node;
 }
 
-pub fn extendQualifiedName(parser: *Parser, head: ast.NodeIndex) Error!?ast.NodeIndex {
-    return extendQualifiedNameImpl(parser, head, false);
-}
+const SegmentNames = enum { public, private };
 
-fn extendQualifiedNameImpl(parser: *Parser, head: ast.NodeIndex, comptime allow_private: bool) Error!?ast.NodeIndex {
+pub fn extendQualifiedName(
+    parser: *Parser,
+    head: ast.NodeIndex,
+    comptime names: SegmentNames,
+) Error!?ast.NodeIndex {
     var name = head;
     while (try parser.eat(.dot) orelse return null) {
-        const right = try (if (allow_private and parser.at(.private_identifier))
+        const right = try (if (names == .private and parser.at(.private_identifier))
             literals.parsePrivateIdentifier(parser)
         else
             parseQualifiedSegment(parser)) orelse return null;

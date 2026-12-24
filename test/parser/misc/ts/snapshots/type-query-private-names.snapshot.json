@@ -2,14 +2,14 @@
   "program": {
     "type": "Program",
     "start": 0,
-    "end": 147,
+    "end": 100,
     "sourceType": "script",
     "hashbang": null,
     "body": [
       {
         "type": "ClassDeclaration",
         "start": 0,
-        "end": 146,
+        "end": 99,
         "decorators": [],
         "id": {
           "type": "Identifier",
@@ -24,7 +24,7 @@
         "body": {
           "type": "ClassBody",
           "start": 8,
-          "end": 146,
+          "end": 99,
           "body": [
             {
               "type": "PropertyDefinition",
@@ -50,7 +50,7 @@
                       "type": "Identifier",
                       "start": 19,
                       "end": 20,
-                      "name": "b",
+                      "name": "y",
                       "decorators": [],
                       "optional": false,
                       "typeAnnotation": null
@@ -81,45 +81,96 @@
               "accessibility": null
             },
             {
-              "type": "MethodDefinition",
-              "start": 30,
-              "end": 144,
+              "type": "PropertyDefinition",
+              "start": 29,
+              "end": 47,
               "decorators": [],
               "key": {
                 "type": "Identifier",
+                "start": 29,
+                "end": 30,
+                "name": "a",
+                "decorators": [],
+                "optional": false,
+                "typeAnnotation": null
+              },
+              "value": null,
+              "computed": false,
+              "static": false,
+              "typeAnnotation": {
+                "type": "TSTypeAnnotation",
                 "start": 30,
-                "end": 31,
-                "name": "f",
+                "end": 46,
+                "typeAnnotation": {
+                  "type": "TSTypeQuery",
+                  "start": 32,
+                  "end": 46,
+                  "exprName": {
+                    "type": "TSQualifiedName",
+                    "start": 39,
+                    "end": 46,
+                    "left": {
+                      "type": "ThisExpression",
+                      "start": 39,
+                      "end": 43
+                    },
+                    "right": {
+                      "type": "PrivateIdentifier",
+                      "start": 44,
+                      "end": 46,
+                      "name": "x"
+                    }
+                  },
+                  "typeArguments": null
+                }
+              },
+              "declare": false,
+              "override": false,
+              "optional": false,
+              "definite": false,
+              "readonly": false,
+              "accessibility": null
+            },
+            {
+              "type": "MethodDefinition",
+              "start": 50,
+              "end": 97,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 50,
+                "end": 51,
+                "name": "b",
                 "decorators": [],
                 "optional": false,
                 "typeAnnotation": null
               },
               "value": {
                 "type": "FunctionExpression",
-                "start": 31,
-                "end": 144,
+                "start": 51,
+                "end": 97,
                 "id": null,
                 "generator": false,
                 "async": false,
                 "params": [
                   {
                     "type": "Identifier",
-                    "start": 32,
-                    "end": 38,
-                    "name": "foo",
+                    "start": 52,
+                    "end": 56,
+                    "name": "c",
                     "decorators": [],
                     "typeAnnotation": {
                       "type": "TSTypeAnnotation",
-                      "start": 35,
-                      "end": 38,
+                      "start": 53,
+                      "end": 56,
                       "typeAnnotation": {
                         "type": "TSTypeReference",
-                        "start": 37,
-                        "end": 38,
+                        "start": 55,
+                        "end": 56,
                         "typeName": {
                           "type": "Identifier",
-                          "start": 37,
-                          "end": 38,
+                          "start": 55,
+                          "end": 56,
                           "name": "A",
                           "decorators": [],
                           "optional": false,
@@ -133,150 +184,101 @@
                 ],
                 "body": {
                   "type": "BlockStatement",
-                  "start": 40,
-                  "end": 144,
+                  "start": 73,
+                  "end": 97,
                   "body": [
                     {
-                      "type": "TSTypeAliasDeclaration",
-                      "start": 46,
-                      "end": 73,
-                      "id": {
-                        "type": "Identifier",
-                        "start": 51,
-                        "end": 55,
-                        "name": "Self",
-                        "decorators": [],
-                        "typeAnnotation": null,
-                        "optional": false
-                      },
-                      "typeParameters": null,
-                      "typeAnnotation": {
-                        "type": "TSTypeQuery",
-                        "start": 58,
-                        "end": 72,
-                        "exprName": {
-                          "type": "TSQualifiedName",
-                          "start": 65,
-                          "end": 72,
-                          "left": {
-                            "type": "ThisExpression",
-                            "start": 65,
-                            "end": 69
-                          },
-                          "right": {
-                            "type": "PrivateIdentifier",
-                            "start": 70,
-                            "end": 72,
-                            "name": "x"
-                          }
-                        },
-                        "typeArguments": null
-                      },
-                      "declare": false
-                    },
-                    {
-                      "type": "TSTypeAliasDeclaration",
-                      "start": 78,
-                      "end": 105,
-                      "id": {
-                        "type": "Identifier",
-                        "start": 83,
-                        "end": 88,
-                        "name": "Other",
-                        "decorators": [],
-                        "typeAnnotation": null,
-                        "optional": false
-                      },
-                      "typeParameters": null,
-                      "typeAnnotation": {
-                        "type": "TSTypeQuery",
-                        "start": 91,
-                        "end": 104,
-                        "exprName": {
-                          "type": "TSQualifiedName",
-                          "start": 98,
-                          "end": 104,
-                          "left": {
+                      "type": "ReturnStatement",
+                      "start": 79,
+                      "end": 93,
+                      "argument": {
+                        "type": "MemberExpression",
+                        "start": 86,
+                        "end": 92,
+                        "object": {
+                          "type": "MemberExpression",
+                          "start": 86,
+                          "end": 90,
+                          "object": {
                             "type": "Identifier",
-                            "start": 98,
-                            "end": 101,
-                            "name": "foo",
+                            "start": 86,
+                            "end": 87,
+                            "name": "c",
                             "decorators": [],
                             "optional": false,
                             "typeAnnotation": null
                           },
-                          "right": {
+                          "property": {
                             "type": "PrivateIdentifier",
-                            "start": 102,
-                            "end": 104,
+                            "start": 88,
+                            "end": 90,
                             "name": "x"
-                          }
-                        },
-                        "typeArguments": null
-                      },
-                      "declare": false
-                    },
-                    {
-                      "type": "TSTypeAliasDeclaration",
-                      "start": 110,
-                      "end": 140,
-                      "id": {
-                        "type": "Identifier",
-                        "start": 115,
-                        "end": 121,
-                        "name": "Nested",
-                        "decorators": [],
-                        "typeAnnotation": null,
-                        "optional": false
-                      },
-                      "typeParameters": null,
-                      "typeAnnotation": {
-                        "type": "TSTypeQuery",
-                        "start": 124,
-                        "end": 139,
-                        "exprName": {
-                          "type": "TSQualifiedName",
-                          "start": 131,
-                          "end": 139,
-                          "left": {
-                            "type": "TSQualifiedName",
-                            "start": 131,
-                            "end": 137,
-                            "left": {
-                              "type": "Identifier",
-                              "start": 131,
-                              "end": 134,
-                              "name": "foo",
-                              "decorators": [],
-                              "optional": false,
-                              "typeAnnotation": null
-                            },
-                            "right": {
-                              "type": "PrivateIdentifier",
-                              "start": 135,
-                              "end": 137,
-                              "name": "x"
-                            }
                           },
-                          "right": {
-                            "type": "Identifier",
-                            "start": 138,
-                            "end": 139,
-                            "name": "b",
-                            "decorators": [],
-                            "optional": false,
-                            "typeAnnotation": null
-                          }
+                          "computed": false,
+                          "optional": false
                         },
-                        "typeArguments": null
-                      },
-                      "declare": false
+                        "property": {
+                          "type": "Identifier",
+                          "start": 91,
+                          "end": 92,
+                          "name": "y",
+                          "decorators": [],
+                          "optional": false,
+                          "typeAnnotation": null
+                        },
+                        "computed": false,
+                        "optional": false
+                      }
                     }
                   ]
                 },
                 "expression": false,
                 "typeParameters": null,
-                "returnType": null,
+                "returnType": {
+                  "type": "TSTypeAnnotation",
+                  "start": 57,
+                  "end": 72,
+                  "typeAnnotation": {
+                    "type": "TSTypeQuery",
+                    "start": 59,
+                    "end": 72,
+                    "exprName": {
+                      "type": "TSQualifiedName",
+                      "start": 66,
+                      "end": 72,
+                      "left": {
+                        "type": "TSQualifiedName",
+                        "start": 66,
+                        "end": 70,
+                        "left": {
+                          "type": "Identifier",
+                          "start": 66,
+                          "end": 67,
+                          "name": "c",
+                          "decorators": [],
+                          "optional": false,
+                          "typeAnnotation": null
+                        },
+                        "right": {
+                          "type": "PrivateIdentifier",
+                          "start": 68,
+                          "end": 70,
+                          "name": "x"
+                        }
+                      },
+                      "right": {
+                        "type": "Identifier",
+                        "start": 71,
+                        "end": 72,
+                        "name": "y",
+                        "decorators": [],
+                        "optional": false,
+                        "typeAnnotation": null
+                      }
+                    },
+                    "typeArguments": null
+                  }
+                },
                 "declare": false
               },
               "kind": "method",

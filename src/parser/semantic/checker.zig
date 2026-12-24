@@ -496,6 +496,17 @@ pub const Checker = struct {
         if (on_super or private) try self.checkMemberExpression(expr, node, on_super, private, ctx);
     }
 
+    pub fn enter_ts_qualified_name(
+        self: *Self,
+        name: ast.TSQualifiedName,
+        _: NodeIndex,
+        ctx: *Ctx,
+    ) Error!void {
+        if (ctx.tree.data(name.right) == .private_identifier) {
+            try self.checkPrivateName(name.right, ctx);
+        }
+    }
+
     fn checkMemberExpression(
         self: *Self,
         expr: ast.MemberExpression,
