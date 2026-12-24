@@ -581,6 +581,16 @@ error: Keywords cannot contain escape characters
    = help: Write the keyword without escapes
 
 
+✓ test/parser/misc/ts/type-query-private-names.ts
+✓ test/parser/misc/ts/type-query-undeclared-private-name.ts
+error: Private field '#x' must be declared in an enclosing class
+   |
+ 1 | class A {
+ 2 |   a: typeof this.#x;
+   |                  ^^
+ 3 | }
+   |
+
 ✓ test/parser/misc/ts/typed-arrow-predicate-in-ternary-jsx.module.tsx
 ✓ test/parser/misc/ts/typed-arrow-predicate-in-ternary.ts
 ✓ test/parser/misc/ts/unparenthesized-function-type-in-union.ts

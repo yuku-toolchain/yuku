@@ -2143,7 +2143,8 @@ function _TSQualifiedName(n, ctx, d) {
     : typeof v0 === "object" ? _node(v0, ctx, d + 1) : _foreign(n, "left", v0, d);
   const v1 = n.right;
   const f1 = v1 == null ? _missing(n, "right")
-    : (v1.type === "Identifier") ? _IdentifierName(v1, NAME, d) : _foreign(n, "right", v1, d);
+    : typeof v1 === "object" ? _node(v1, NAME, d + 1) : _foreign(n, "right", v1, d);
+  if (f1 >= 0 && MASK_45_43[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "right", v1);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -3443,6 +3444,7 @@ const MASK_45_33 = _mask([45, 33]);
 const MASK_3_27_66_134_135_139_142_144_154_76 = _mask([3, 27, 66, 134, 135, 139, 142, 144, 154, 76]);
 const MASK_42_45_33 = _mask([42, 45, 33]);
 const MASK_42_101_38 = _mask([42, 101, 38]);
+const MASK_45_43 = _mask([45, 43]);
 const MASK_45_101 = _mask([45, 101]);
 const MASK_45_99 = _mask([45, 99]);
 const MASK_129_130_131_132_133 = _mask([129, 130, 131, 132, 133]);

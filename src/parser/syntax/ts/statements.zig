@@ -171,7 +171,7 @@ pub fn parseImportEqualsBody(
 fn parseModuleReference(parser: *Parser) Error!?ast.NodeIndex {
     if (!parser.at(.require) or parser.peekAhead().tag != .left_paren) {
         const head = try literals.parseIdentifier(parser) orelse return null;
-        return types.extendQualifiedName(parser, head);
+        return types.extendQualifiedName(parser, head, .public);
     }
 
     const start = try parser.take(.require) orelse return null;
@@ -430,7 +430,7 @@ fn parseModuleDeclaration(
         try literals.parseStringLiteral(parser) orelse return null
     else name: {
         const head = try literals.parseBindingIdentifier(parser) orelse return null;
-        break :name try types.extendQualifiedName(parser, head) orelse return null;
+        break :name try types.extendQualifiedName(parser, head, .public) orelse return null;
     };
     const has_attributes = parser.tree.data(id) == .string_literal and parser.at(.with) and
         parser.peekAhead().tag == .left_brace;
