@@ -32,7 +32,7 @@
     "#wasm": {
       "workerd": "./dist/wasm/import.js",
       "edge-light": "./dist/wasm/import.js",
-      "bun": "./dist/wasm/inline.js",
+      "bun": "./dist/wasm/bun.js",
       "deno": "./dist/wasm/inline.js",
       "module": "./dist/wasm/inline.js",
       "node": "./dist/wasm/read.js",

@@ -32,7 +32,7 @@ export function rename(binding: Binding, name: string): Diagnostic[] {
 
   for (const identifier of identifiers) renameNode(binding.file, identifier, name);
   for (const reference of binding.references) renameNode(binding.file, reference.node, name);
-  for (let i = sites.length - 1; i >= 0; i--) keepExportNames(sites[i]!, previous, name);
+  keepExportNames(binding.file, sites, previous, name);
   return [];
 }
 
@@ -157,18 +157,41 @@ function renameNode(file: SourceFile, node: Identifier | JSXIdentifier, name: st
   node.name = name;
 }
 
-function keepExportNames(site: ExportSite, previous: string, name: string): void {
-  const { statement, declaration, slot } = site;
-  const list = b.ExportNamedDeclaration({
-    specifiers: declaredNames(declaration).map((local) =>
-      b.ExportSpecifier({
-        local: b.Identifier({ name: local }),
-        exported: b.Identifier({ name: local === name ? previous : local }),
-      }),
-    ),
-  });
-  if (statement.exportKind !== undefined) list.exportKind = statement.exportKind;
-  replaceAt(slot, [declaration, list]);
+function keepExportNames(
+  file: SourceFile,
+  sites: ExportSite[],
+  previous: string,
+  name: string,
+): void {
+  const exportKind = sites.every(({ declaration }) => isType(declaration)) ? "type" : "value";
+  for (let i = sites.length - 1; i >= 0; i--) {
+    const { statement, declaration, slot } = sites[i]!;
+    if (file.lang === "dts" && "declare" in declaration && !isType(declaration)) {
+      declaration.declare = true;
+    }
+    const nodes = [declaration];
+    const isLast = i === sites.length - 1;
+    const names = declaredNames(declaration).filter((local) => isLast || local !== name);
+    if (names.length > 0) {
+      const list = b.ExportNamedDeclaration({
+        specifiers: names.map((local) =>
+          b.ExportSpecifier({
+            local: b.Identifier({ name: local }),
+            exported: b.Identifier({ name: local === name ? previous : local }),
+          }),
+        ),
+      });
+      if (statement.exportKind !== undefined) list.exportKind = exportKind;
+      nodes.push(list);
+    }
+    replaceAt(slot, nodes);
+  }
+}
+
+function isType(declaration: Node): boolean {
+  return (
+    declaration.type === "TSInterfaceDeclaration" || declaration.type === "TSTypeAliasDeclaration"
+  );
 }
 
 function declaredNames(declaration: Node): string[] {

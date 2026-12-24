@@ -92,9 +92,15 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
       print(file);
       file.reanalyze();
       print(file);
-      console.log(JSON.stringify({ paths, calls }));
+      const inlined = require.resolve("./npm/yuku/dist/wasm/inline.js") in require.cache;
+      console.log(JSON.stringify({ paths, calls, inlined }));
     `);
-    const { paths, calls } = JSON.parse(loaded) as { paths: string[]; calls: string[] };
+    const { paths, calls, inlined } = JSON.parse(loaded) as {
+      paths: string[];
+      calls: string[];
+      inlined: boolean;
+    };
+    expect(inlined).toBe(false);
     expect(paths).toHaveLength(1);
     expect(paths[0]!.replaceAll("\\", "/").endsWith(addon)).toBe(true);
     expect(calls).toEqual(["parse", "analyze", "printSource", "analyzeTree", "printTree"]);
@@ -145,16 +151,23 @@ test("only runtimes with the node condition load an addon, each from its own pac
   }
 });
 
-test("the package parses with WebAssembly where no addon loads", () => {
-  const output = child(`
-    process.dlopen = () => {
-      throw new Error("native addons are not supported here");
-    };
-    const { parse } = await import("yuku");
-    const file = parse("let é = 1;", { analyze: true });
-    console.log(JSON.stringify([file.program.body[0].end, file.bindings.map((b) => b.name)]));
-  `);
-  expect(JSON.parse(output)).toEqual([10, ["é"]]);
+test("the package parses with WebAssembly where no addon loads, bundled or not", async () => {
+  const bundle = await Bun.build({
+    entrypoints: [require.resolve("yuku")],
+    target: "bun",
+    outdir: `${root}/zig-out/bundle`,
+  });
+  for (const entry of ["yuku", bundle.outputs[0]!.path]) {
+    const output = child(`
+      process.dlopen = () => {
+        throw new Error("native addons are not supported here");
+      };
+      const { parse } = await import(${JSON.stringify(entry)});
+      const file = parse("let é = 1;", { analyze: true });
+      console.log(JSON.stringify([file.program.body[0].end, file.bindings.map((b) => b.name)]));
+    `);
+    expect(JSON.parse(output)).toEqual([10, ["é"]]);
+  }
 });
 
 describe.skipIf(!shipsAddon || !corpusPresent())("the Node-API addon across the corpus", () => {
