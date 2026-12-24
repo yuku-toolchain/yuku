@@ -496,6 +496,17 @@ pub const Checker = struct {
         if (on_super or private) try self.checkMemberExpression(expr, node, on_super, private, ctx);
     }
 
+    pub fn enter_ts_qualified_name(
+        self: *Self,
+        name: ast.TSQualifiedName,
+        _: NodeIndex,
+        ctx: *Ctx,
+    ) Error!void {
+        if (ctx.tree.data(name.right) == .private_identifier) {
+            try self.checkPrivateName(name.right, ctx);
+        }
+    }
+
     fn checkMemberExpression(
         self: *Self,
         expr: ast.MemberExpression,
@@ -555,6 +566,37 @@ pub const Checker = struct {
         _: *Ctx,
     ) Error!void {
         try self.checkDuplicateWithAttributes(decl.attributes);
+    }
+
+    pub fn enter_ts_module_declaration(
+        self: *Self,
+        decl: ast.TSModuleDeclaration,
+        _: NodeIndex,
+        ctx: *Ctx,
+    ) Error!void {
+        if (!decl.has_attributes) return;
+        try self.checkDuplicateWithAttributes(decl.attributes);
+
+        const tree = ctx.tree;
+        if (tree.data(decl.id) == .string_literal) {
+            const name = tree.string(tree.data(decl.id).string_literal.value);
+            if (std.mem.indexOfScalar(u8, name, '*') == null) try self.report(
+                decl.id,
+                "An ambient module declaration with import attributes must use a" ++
+                    " pattern name with an '*' character",
+                .{},
+            );
+        }
+
+        for (tree.extra(decl.attributes)) |attribute| {
+            const key_node = tree.data(attribute).import_attribute.key;
+            const key = static_semantics.propName(tree, key_node) orelse continue;
+            if (eql(u8, key.name, "resolution-mode")) try self.report(
+                key_node,
+                "'resolution-mode' is not a valid key for an import attributes type",
+                .{},
+            );
+        }
     }
 
     pub fn enter_export_named_declaration(

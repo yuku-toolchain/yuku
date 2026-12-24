@@ -1252,9 +1252,9 @@ pub const SymbolTracker = struct {
                 target = scope.get(target).parent;
             }
             const name, const node = switch (self.tree.data(part)) {
-                .ts_qualified_name => |q| .{
-                    self.tree.data(q.right).identifier_name.name,
-                    q.right,
+                .ts_qualified_name => |q| switch (self.tree.data(q.right)) {
+                    .identifier_name => |id| .{ id.name, q.right },
+                    else => return,
                 },
                 .binding_identifier => |id| .{ id.name, part },
                 else => return,

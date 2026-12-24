@@ -1,8 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Core, parse, print, type ParseOptions, type SourceFile } from "yuku";
 import { astDiffPath } from "../ast-helpers-for-test";
 import { corpusAndProjectFiles, corpusPresent, forEachCorpusFile } from "../corpus";
@@ -73,7 +71,7 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
   });
 
   test("loads for this platform and parses in place of WebAssembly", () => {
-    const output = child(`
+    const loaded = child(`
       const dlopen = process.dlopen;
       const paths = [];
       const calls = [];
@@ -94,17 +92,17 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
       print(file);
       file.reanalyze();
       print(file);
-      const inline = require.resolve("./npm/yuku/dist/wasm/inline.js");
-      const compressed = require.resolve("./npm/yuku/dist/wasm/compressed.cjs");
-      const loaded = inline in require.cache || compressed in require.cache;
-      console.log(JSON.stringify({ paths, calls, loaded }));
+      const inlined = ["inline.js", "compressed.js", "fzstd.cjs"].some(
+        (name) => require.resolve("./npm/yuku/dist/wasm/" + name) in require.cache,
+      );
+      console.log(JSON.stringify({ paths, calls, inlined }));
     `);
-    const { paths, calls, loaded } = JSON.parse(output) as {
+    const { paths, calls, inlined } = JSON.parse(loaded) as {
       paths: string[];
       calls: string[];
-      loaded: boolean;
+      inlined: boolean;
     };
-    expect(loaded).toBe(false);
+    expect(inlined).toBe(false);
     expect(paths).toHaveLength(1);
     expect(paths[0]!.replaceAll("\\", "/").endsWith(addon)).toBe(true);
     expect(calls).toEqual(["parse", "analyze", "printSource", "analyzeTree", "printTree"]);
@@ -155,7 +153,7 @@ test("only runtimes with the node condition load an addon, each from its own pac
   }
 });
 
-function checkFallback(entry: string, legacy = false): void {
+function checkFallback(entry: string, legacy: boolean): void {
   const output = child(`
     process.dlopen = () => {
       throw new Error("native addons are not supported here");
@@ -184,30 +182,21 @@ function checkFallback(entry: string, legacy = false): void {
   expect(JSON.parse(output)).toEqual([[0, 0], 1, legacy ? 0 : 1, 10, ["é"], 2]);
 }
 
-test("the package compiles WebAssembly once on first use where no addon loads", () => {
-  checkFallback("yuku");
+test("the package parses with WebAssembly where no addon loads, bundled or not", async () => {
+  checkFallback("yuku", false);
   checkFallback("yuku", true);
-});
-
-test("Bun bundles keep the WebAssembly fallback without the package on disk", async () => {
-  const outdir = mkdtempSync(join(tmpdir(), "yuku-"));
-  try {
-    for (const minify of [false, true]) {
-      const build = await Bun.build({
-        entrypoints: [require.resolve("yuku")],
-        target: "bun",
-        minify,
-        outdir,
-      });
-      const bundle = build.outputs[0]!;
-      // Including the original base64 payload would make the bundle larger than the wasm.
-      expect(bundle.size).toBeLessThan(Bun.file(new URL("wasm/yuku.wasm", packages)).size);
-      const entry = pathToFileURL(bundle.path).href;
-      checkFallback(entry);
-      checkFallback(entry, true);
-    }
-  } finally {
-    rmSync(outdir, { recursive: true, force: true });
+  for (const minify of [false, true]) {
+    const bundle = await Bun.build({
+      entrypoints: [require.resolve("yuku")],
+      target: "bun",
+      minify,
+      outdir: `${root}/zig-out/bundle`,
+    });
+    const output = bundle.outputs[0]!;
+    // Including the original base64 payload would make the bundle larger than the wasm.
+    expect(output.size).toBeLessThan(Bun.file(new URL("wasm/yuku.wasm", packages)).size);
+    checkFallback(output.path, false);
+    checkFallback(output.path, true);
   }
 });
 

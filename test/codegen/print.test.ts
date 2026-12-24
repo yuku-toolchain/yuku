@@ -458,6 +458,18 @@ test("a hashbang is reprinted verbatim", () => {
   );
 });
 
+test("ambient module import attributes print, including an empty clause", () => {
+  const source = `declare module "*" with { type: "css" } {}
+declare module "*.empty" with {} {}`;
+  expect(gen(source)).toMatchInlineSnapshot(`
+    "declare module "*" with { type: "css" } {}
+    declare module "*.empty" with {} {}"
+  `);
+  expect(gen(source, { format: "compact" })).toMatchInlineSnapshot(
+    `"declare module"*" with {type:"css"}{}declare module"*.empty" with {}{}"`,
+  );
+});
+
 test("a chain of any depth prints", () => {
   const chains: [ParseOptions["lang"], string][] = [
     ["js", `a${".b".repeat(100_000)}`],

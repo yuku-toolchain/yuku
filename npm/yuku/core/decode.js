@@ -458,7 +458,7 @@ const CHILD_SLOTS = [
   [0, 1, 0, 2],
   [1, 1],
   [0, 1, 0, 2],
-  [0, 1, 0, 2],
+  [0, 1, 1, 2, 0, 4],
   [1, 1],
   [0, 1, 0, 2],
   [1, 1, 0, 3],
@@ -855,9 +855,10 @@ function _decodeTSClassImplements(decoder, i, b, flags, start, end) { const { _u
 function _decodeTSEnumDeclaration(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2]; return { type: "TSEnumDeclaration", start, end, id: f1 !== NULL ? node(f1) : null, body: f2 !== NULL ? node(f2) : null, const: !!(flags & 1), declare: !!(flags & 2) }; }
 function _decodeTSEnumBody(decoder, i, b, flags, start, end) { const { _u32, nodeArr } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2]; return { type: "TSEnumBody", start, end, members: nodeArr(f1, f2) }; }
 function _decodeTSEnumMember(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2]; return { type: "TSEnumMember", start, end, id: f1 !== NULL ? node(f1) : null, initializer: f2 !== NULL ? node(f2) : null, computed: !!(flags & 1) }; }
-function _decodeTSModuleDeclaration(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2]; const r = { type: "TSModuleDeclaration", start, end, id: node(f1), kind: TS_MODULE_KINDS[flags & 1],
+function _decodeTSModuleDeclaration(decoder, i, b, flags, start, end) { const { _u32, node, nodeArr } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2], f3 = _u32[b + 3], f4 = _u32[b + 4]; const r = { type: "TSModuleDeclaration", start, end, id: node(f1), kind: TS_MODULE_KINDS[flags & 1],
   declare: !!(flags & 2), global: false };
-if (f2 !== NULL) r.body = node(f2);
+if (!!(flags & 4)) r.attributes = nodeArr(f2, f3);
+if (f4 !== NULL) r.body = node(f4);
 return r; }
 function _decodeTSModuleBlock(decoder, i, b, flags, start, end) { const { _u32, nodeArr } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2]; return { type: "TSModuleBlock", start, end, body: nodeArr(f1, f2) }; }
 function _decodeTSGlobalDeclaration(decoder, i, b, flags, start, end) { const { _u32, node } = decoder; const f1 = _u32[b + 1], f2 = _u32[b + 2]; return { type: "TSModuleDeclaration", start, end, id: node(f1), body: node(f2),

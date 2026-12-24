@@ -23,14 +23,14 @@ test("each runtime loads the wasm in the form it allows", () => {
   expect(Object.keys(loaders).join()).toBe("workerd,edge-light,bun,deno,module,node,default");
   expect(loaders["edge-light"]).toBe(loaders.workerd);
   expect(new Set([loaders.deno, loaders.module, loaders.default]).size).toBe(1);
-  expect(loaders.bun).not.toBe(loaders.default);
+  expect(loaders.bun).toBe("./dist/wasm/bun.js");
   const loader = readFileSync(new URL(loaders.workerd, manifest), "utf8");
   expect(loader).toContain('"@yuku-toolchain/wasm/yuku.wasm?module"');
   expect(loader).not.toContain("new WebAssembly.Module");
 });
 
 test("the compressed Bun fallback expands to the shipped module", () => {
-  const compressed = Buffer.from(require("../../npm/yuku/dist/wasm/compressed.cjs"), "base64");
+  const compressed = Buffer.from(require("../../npm/yuku/dist/wasm/compressed.js").default, "base64");
   expect(compressed.length).toBeLessThan(shipped.length);
   expect(shipped.equals(Bun.zstdDecompressSync(compressed))).toBe(true);
 });

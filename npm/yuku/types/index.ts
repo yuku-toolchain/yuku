@@ -1046,7 +1046,7 @@ export interface TSTypeReference extends BaseNode {
 export interface TSQualifiedName extends BaseNode {
   type: "TSQualifiedName";
   left: TSTypeName;
-  right: IdentifierName;
+  right: IdentifierName | PrivateIdentifier;
 }
 
 export type TSTypeName = IdentifierReference | TSQualifiedName | ThisExpression;
@@ -1339,6 +1339,7 @@ export type TSEnumMemberName = IdentifierName | StringLiteral | TemplateLiteral;
 export interface TSModuleDeclaration extends BaseNode {
   type: "TSModuleDeclaration";
   id: BindingIdentifier | StringLiteral | TSQualifiedName | IdentifierName;
+  attributes?: ImportAttribute[];
   body?: TSModuleBlock;
   kind: TSModuleDeclarationKind;
   declare: boolean;

@@ -18,7 +18,7 @@ export default defineConfig({
   },
   outDir: "dist",
   copy: [
-    { from: "core/wasm/bun.cjs", to: "dist/wasm" },
+    { from: "core/wasm/bun.js", to: "dist/wasm" },
     // Older Bun versions lack zstdDecompressSync. Keep their decoder beside the payload.
     { from: decoder, to: "dist/wasm", rename: "fzstd.cjs" },
     { from: join(dirname(decoder), "../LICENSE"), to: "dist/wasm", rename: "fzstd.LICENSE" },
@@ -42,8 +42,8 @@ export default defineConfig({
         });
         this.emitFile({
           type: "asset",
-          fileName: "wasm/compressed.cjs",
-          source: `module.exports = "${bytes.toString("base64")}";\n`,
+          fileName: "wasm/compressed.js",
+          source: `export default "${bytes.toString("base64")}";\n`,
         });
       },
     },

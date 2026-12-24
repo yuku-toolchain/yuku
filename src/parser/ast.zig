@@ -1511,7 +1511,7 @@ pub const TSTypeReference = struct {
 pub const TSQualifiedName = struct {
     /// An identifier, `this_expression`, or `ts_qualified_name`.
     left: NodeIndex,
-    /// `identifier_name`.
+    /// `identifier_name`, or `private_identifier` in a type query.
     right: NodeIndex,
 };
 
@@ -1899,10 +1899,14 @@ pub const TSModuleDeclarationKind = enum(u1) {
 pub const TSModuleDeclaration = struct {
     /// `binding_identifier`, `string_literal`, or `ts_qualified_name`.
     id: NodeIndex,
+    /// `import_attribute`.
+    attributes: IndexRange = .empty,
     /// `ts_module_block`. `.null` for a body-less `declare module "m";`.
     body: NodeIndex = .null,
     kind: TSModuleDeclarationKind,
     declare: bool = false,
+    /// Whether a `with` clause is present, even an empty one.
+    has_attributes: bool = false,
 };
 
 /// The body of a `namespace`, `module`, or `global` declaration.

@@ -194,7 +194,7 @@ const fields = .{
     .ts_type_reference = .{
         .type_name = .{ .identifier_reference, .ts_qualified_name, .this_expression },
     },
-    .ts_qualified_name = .{ .right = .{.identifier_name} },
+    .ts_qualified_name = .{ .right = .{ .identifier_name, .private_identifier } },
     .ts_import_type = .{
         .source = .{.string_literal},
         .options = .{ .null, .object_expression },
@@ -250,6 +250,7 @@ const fields = .{
     },
     .ts_module_declaration = .{
         .id = .{ .binding_identifier, .string_literal, .ts_qualified_name },
+        .attributes = .{.import_attribute},
         .body = .{ .null, .ts_module_block },
     },
     .ts_global_declaration = .{ .id = .{.identifier_name}, .body = .{.ts_module_block} },

@@ -2143,7 +2143,8 @@ function _TSQualifiedName(n, ctx, d) {
     : typeof v0 === "object" ? _node(v0, ctx, d + 1) : _foreign(n, "left", v0, d);
   const v1 = n.right;
   const f1 = v1 == null ? _missing(n, "right")
-    : (v1.type === "Identifier") ? _IdentifierName(v1, NAME, d) : _foreign(n, "right", v1, d);
+    : typeof v1 === "object" ? _node(v1, NAME, d + 1) : _foreign(n, "right", v1, d);
+  if (f1 >= 0 && MASK_45_43[_u32[f1 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "right", v1);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
@@ -2919,15 +2920,17 @@ function _TSModuleDeclaration(n, ctx, d) {
   const f0 = v0 == null ? _missing(n, "id")
     : typeof v0 === "object" ? _node(v0, BINDING, d + 1) : _foreign(n, "id", v0, d);
   if (f0 >= 0 && MASK_44_33_101[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "id", v0);
-  const v1 = n.body;
-  const f1 = v1 == null ? -1
-    : (v1.type === "TSModuleBlock") ? _TSModuleBlock(v1, ANY, d) : _foreign(n, "body", v1, d);
+  const f1 = _listOf(n.attributes ?? [], "ImportAttribute", _ImportAttribute, ANY, -1, n, "attributes", d), l1 = _last;
+  const v2 = n.body;
+  const f2 = v2 == null ? -1
+    : (v2.type === "TSModuleBlock") ? _TSModuleBlock(v2, ANY, d) : _foreign(n, "body", v2, d);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
-  u[b] = 142 | ((_enum(TS_MODULE_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.declare === true) << 17);
+  u[b] = 142 | ((_enum(TS_MODULE_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.declare === true) << 17) | ((n.attributes != null === true) << 18);
   u[b + 1] = f0;
-  u[b + 2] = f1;
+  u[b + 2] = f1; u[b + 3] = l1;
+  u[b + 4] = f2;
   const start = n.start, end = n.end;
   if (start >= 0 && end >= start) { u[b + 10] = start; u[b + 11] = end; }
   else { u[b + 10] = 0; u[b + 11] = 0; }
@@ -3441,6 +3444,7 @@ const MASK_45_33 = _mask([45, 33]);
 const MASK_3_27_66_134_135_139_142_144_154_76 = _mask([3, 27, 66, 134, 135, 139, 142, 144, 154, 76]);
 const MASK_42_45_33 = _mask([42, 45, 33]);
 const MASK_42_101_38 = _mask([42, 101, 38]);
+const MASK_45_43 = _mask([45, 43]);
 const MASK_45_101 = _mask([45, 101]);
 const MASK_45_99 = _mask([45, 99]);
 const MASK_129_130_131_132_133 = _mask([129, 130, 131, 132, 133]);
