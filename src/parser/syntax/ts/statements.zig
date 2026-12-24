@@ -432,12 +432,12 @@ fn parseModuleDeclaration(
         const head = try literals.parseBindingIdentifier(parser) orelse return null;
         break :name try types.extendQualifiedName(parser, head) orelse return null;
     };
-    var attributes: ast.IndexRange = .empty;
-    var has_attributes = false;
-    if (kind == .module and parser.tree.data(id) == .string_literal and parser.at(.with)) {
-        attributes = try modules.parseModuleWithClause(parser);
-        has_attributes = true;
-    }
+    const has_attributes = parser.tree.data(id) == .string_literal and parser.at(.with) and
+        parser.peekAhead().tag == .left_brace;
+    const attributes: ast.IndexRange = if (has_attributes)
+        try modules.parseWithClause(parser, .ambient_module)
+    else
+        .empty;
     const body: ast.NodeIndex = if (parser.at(.left_brace))
         try parseModuleBlock(parser) orelse return null
     else

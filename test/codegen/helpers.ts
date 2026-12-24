@@ -186,8 +186,6 @@ const COMMENT_SNIPPETS: Record<"js" | "jsx" | "ts" | "tsx", string[]> = {
     "namespace N {}",
     "declare module 'a';",
     "declare module '*.css' with { type: 'css' } {}",
-    "declare module '*.empty' with {} {}",
-    "declare module '*.newline' with {\n  type: 'text'\n  mode: 'raw'\n} {}",
     "declare global {}",
     "declare const a: number;",
     "declare function f(a: string): void;",

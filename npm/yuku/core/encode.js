@@ -2919,14 +2919,14 @@ function _TSModuleDeclaration(n, ctx, d) {
   const f0 = v0 == null ? _missing(n, "id")
     : typeof v0 === "object" ? _node(v0, BINDING, d + 1) : _foreign(n, "id", v0, d);
   if (f0 >= 0 && MASK_44_33_101[_u32[f0 * WORDS] & 255] === 0 && _dialect === null) _wrong(n, "id", v0);
-  const f1 = _listOf(n.attributes ?? [], "ImportAttribute", _ImportAttribute, ANY, n.attributes === undefined ? 0 : -1, n, "attributes", d), l1 = _last;
+  const f1 = _listOf(n.attributes ?? [], "ImportAttribute", _ImportAttribute, ANY, -1, n, "attributes", d), l1 = _last;
   const v2 = n.body;
   const f2 = v2 == null ? -1
     : (v2.type === "TSModuleBlock") ? _TSModuleBlock(v2, ANY, d) : _foreign(n, "body", v2, d);
   const i = _count++, b = i * WORDS;
   if (b === _u32.length) _u32 = _grow(_u32, b + WORDS);
   const u = _u32;
-  u[b] = 142 | ((_enum(TS_MODULE_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.declare === true) << 17) | ((n.attributes !== undefined === true) << 18);
+  u[b] = 142 | ((_enum(TS_MODULE_KINDS, n.kind, -1, n, "kind")) << 16) | ((n.declare === true) << 17) | ((n.attributes != null === true) << 18);
   u[b + 1] = f0;
   u[b + 2] = f1; u[b + 3] = l1;
   u[b + 4] = f2;

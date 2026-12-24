@@ -1,23 +1,14 @@
-declare module "*" with { type: "css" } {
-    const content: CSSStyleSheet;
-    export default content;
+declare module "*.css" with { type: "css" } {
+    const sheet: CSSStyleSheet;
+    export default sheet;
 }
-
-declare module "*" with { type: "text" } {
-    const content: string;
-    export default content;
-}
-
-declare module "*" with { type: "bytes" } {
-    const content: Uint8Array;
-    export default content;
-}
-
 declare module "*.json" with { type: "json" };
-declare module "*.empty" with {}
-declare module "*.semicolons" with { type: "text"; mode: "raw" } {}
-declare module "*.newline" with {
+declare module "*.empty" with {} {}
+declare module "*.semicolons" with { type: "text"; "mode": "raw"; } {}
+declare module "*.lines"
+with {
     type: "text"
     mode: "raw"
 } {}
-declare module "*.quoted" with { "type": "text" } {}
+declare module "*.txt"
+with (value) {}

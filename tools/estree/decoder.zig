@@ -1140,12 +1140,8 @@ const specials = [_]Special{
     \\if ($body !== NULL) r.body = node($body);
     \\return r;
     , .encode = .{ .fields = &.{
-        .{
-            .field = "attributes",
-            .value = "n.attributes ?? []",
-            .count = "n.attributes === undefined ? 0 : -1",
-        },
-        .{ .field = "has_attributes", .value = "n.attributes !== undefined" },
+        .{ .field = "attributes", .value = "n.attributes ?? []" },
+        .{ .field = "has_attributes", .value = "n.attributes != null" },
     } } },
     .{ .tag = "ts_global_declaration", .types = &.{"TSModuleDeclaration"}, .body =
     \\return { type: "TSModuleDeclaration", start, end, id: node($id), body: node($body),
