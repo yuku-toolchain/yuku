@@ -1,0 +1,198 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 163,
+    "sourceType": "script",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "TSModuleDeclaration",
+        "start": 0,
+        "end": 46,
+        "id": {
+          "type": "Literal",
+          "start": 15,
+          "end": 22,
+          "value": "plain",
+          "raw": "\"plain\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 30,
+            "end": 41,
+            "key": {
+              "type": "Identifier",
+              "start": 30,
+              "end": 34,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 36,
+              "end": 41,
+              "value": "css",
+              "raw": "\"css\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 44,
+          "end": 46,
+          "body": []
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 47,
+        "end": 105,
+        "id": {
+          "type": "Literal",
+          "start": 62,
+          "end": 65,
+          "value": "*",
+          "raw": "\"*\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 73,
+            "end": 100,
+            "key": {
+              "type": "Literal",
+              "start": 73,
+              "end": 90,
+              "value": "resolution-mode",
+              "raw": "\"resolution-mode\""
+            },
+            "value": {
+              "type": "Literal",
+              "start": 92,
+              "end": 100,
+              "value": "import",
+              "raw": "\"import\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 103,
+          "end": 105,
+          "body": []
+        }
+      },
+      {
+        "type": "TSModuleDeclaration",
+        "start": 106,
+        "end": 162,
+        "id": {
+          "type": "Literal",
+          "start": 121,
+          "end": 124,
+          "value": "*",
+          "raw": "\"*\""
+        },
+        "kind": "module",
+        "declare": true,
+        "global": false,
+        "attributes": [
+          {
+            "type": "ImportAttribute",
+            "start": 132,
+            "end": 143,
+            "key": {
+              "type": "Identifier",
+              "start": 132,
+              "end": 136,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 138,
+              "end": 143,
+              "value": "css",
+              "raw": "\"css\""
+            }
+          },
+          {
+            "type": "ImportAttribute",
+            "start": 145,
+            "end": 157,
+            "key": {
+              "type": "Identifier",
+              "start": 145,
+              "end": 149,
+              "name": "type",
+              "decorators": [],
+              "optional": false,
+              "typeAnnotation": null
+            },
+            "value": {
+              "type": "Literal",
+              "start": 151,
+              "end": 157,
+              "value": "text",
+              "raw": "\"text\""
+            }
+          }
+        ],
+        "body": {
+          "type": "TSModuleBlock",
+          "start": 160,
+          "end": 162,
+          "body": []
+        }
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "An ambient module declaration with import attributes must use a pattern name with an '*' character",
+      "path": null,
+      "start": 15,
+      "end": 22,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'resolution-mode' is not a valid key for an import attributes type",
+      "path": null,
+      "start": 73,
+      "end": 90,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "Duplicate import attribute 'type'",
+      "path": null,
+      "start": 145,
+      "end": 149,
+      "labels": [
+        {
+          "start": 132,
+          "end": 136,
+          "message": "first used here"
+        }
+      ],
+      "help": null
+    }
+  ]
+}
