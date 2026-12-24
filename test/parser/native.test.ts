@@ -95,7 +95,9 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
       file.reanalyze();
       print(file);
       const inline = require.resolve("./npm/yuku/dist/wasm/inline.js");
-      console.log(JSON.stringify({ paths, calls, loaded: inline in require.cache }));
+      const compressed = require.resolve("./npm/yuku/dist/wasm/compressed.cjs");
+      const loaded = inline in require.cache || compressed in require.cache;
+      console.log(JSON.stringify({ paths, calls, loaded }));
     `);
     const { paths, calls, loaded } = JSON.parse(output) as {
       paths: string[];
@@ -153,10 +155,16 @@ test("only runtimes with the node condition load an addon, each from its own pac
   }
 });
 
-function checkFallback(entry: string): void {
+function checkFallback(entry: string, legacy = false): void {
   const output = child(`
     process.dlopen = () => {
       throw new Error("native addons are not supported here");
+    };
+    const decompress = Bun.zstdDecompressSync;
+    let inflations = 0;
+    Bun.zstdDecompressSync = ${legacy} ? undefined : (bytes) => {
+      inflations++;
+      return decompress(bytes);
     };
     let compiled = 0;
     WebAssembly.Module = new Proxy(WebAssembly.Module, {
@@ -166,18 +174,19 @@ function checkFallback(entry: string): void {
       },
     });
     const { parse } = await import(${JSON.stringify(entry)});
-    const before = compiled;
+    const before = [compiled, inflations];
     const file = parse("let é = 1;", { analyze: true });
     const end = file.program.body[0].end;
     const names = file.bindings.map((b) => b.name);
     const count = parse("let a; let b;").program.body.length;
-    console.log(JSON.stringify([before, compiled, end, names, count]));
+    console.log(JSON.stringify([before, compiled, inflations, end, names, count]));
   `);
-  expect(JSON.parse(output)).toEqual([0, 1, 10, ["é"], 2]);
+  expect(JSON.parse(output)).toEqual([[0, 0], 1, legacy ? 0 : 1, 10, ["é"], 2]);
 }
 
 test("the package compiles WebAssembly once on first use where no addon loads", () => {
   checkFallback("yuku");
+  checkFallback("yuku", true);
 });
 
 test("Bun bundles keep the WebAssembly fallback without the package on disk", async () => {
@@ -190,7 +199,12 @@ test("Bun bundles keep the WebAssembly fallback without the package on disk", as
         minify,
         outdir,
       });
-      checkFallback(pathToFileURL(build.outputs[0]!.path).href);
+      const bundle = build.outputs[0]!;
+      // Including the original base64 payload would make the bundle larger than the wasm.
+      expect(bundle.size).toBeLessThan(Bun.file(new URL("wasm/yuku.wasm", packages)).size);
+      const entry = pathToFileURL(bundle.path).href;
+      checkFallback(entry);
+      checkFallback(entry, true);
     }
   } finally {
     rmSync(outdir, { recursive: true, force: true });
