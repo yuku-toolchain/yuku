@@ -185,6 +185,7 @@ const COMMENT_SNIPPETS: Record<"js" | "jsx" | "ts" | "tsx", string[]> = {
     "enum E { A, B = 1, }",
     "namespace N {}",
     "declare module 'a';",
+    "declare module '*.css' with { type: 'css' } {}",
     "declare global {}",
     "declare const a: number;",
     "declare function f(a: string): void;",

@@ -1,8 +1,8 @@
 test/parser/misc/ts
 ===================
-Passed:       117/117 (100.00%)
+Passed:       119/119 (100.00%)
 Failed:       0
-AST mismatch: 0/117
+AST mismatch: 0/119
 
 ✓ test/parser/misc/ts/abstract-constructor-body.ts
 error: 'abstract' modifier cannot appear on a constructor declaration
@@ -357,6 +357,15 @@ error: An identifier or keyword cannot immediately follow a numeric literal
    = help: Add a space between the number and the identifier
 
 
+✓ test/parser/misc/ts/module-declaration-attributes-errors.ts
+error: An ambient module declaration with import attributes must use a pattern name with an '*' character
+   |
+ 1 | declare module "plain" with { type: "css" } {}
+   |                ^^^^^^^
+ 2 | declare module "*" with { "resolution-mode": "import" } {}
+   |
+
+✓ test/parser/misc/ts/module-declaration-attributes.ts
 ✓ test/parser/misc/ts/module-declaration-body.ts
 error: A namespace declaration requires a body
    |
