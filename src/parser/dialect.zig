@@ -163,7 +163,9 @@ pub const Parser = struct {
 
     /// Ends a statement at `end`, with a `;` or where one is inserted, returning where it ends.
     pub inline fn semicolon(p: *const Parser, end: u32) Error!?u32 {
-        return p.inner.eatSemicolon(end);
+        const written = p.inner.at(.semicolon);
+        try p.inner.eatSemicolon() orelse return null;
+        return if (written) p.inner.prev_token_end else end;
     }
 
     pub fn report(p: *const Parser, span: ast.Span, message: []const u8) Allocator.Error!void {
@@ -182,7 +184,6 @@ pub const Parser = struct {
     /// An identifier, array, or object pattern, with its type annotation in TypeScript.
     pub fn parseBindingPattern(p: *const Parser) Error!?NodeIndex {
         const pattern = try patterns.parseBindingPattern(p.inner) orelse return null;
-        if (!p.inner.tree.isTs() or !p.inner.at(.colon)) return pattern;
         return ts.parsePatternTypeAnnotation(p.inner, pattern);
     }
 

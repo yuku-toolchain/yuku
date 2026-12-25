@@ -72,7 +72,7 @@ pub fn parseProperty(parser: *Parser) Error!?ast.NodeIndex {
 
     if (try parser.eat(.colon) orelse return null) {
         const value = try expressions.parseAssignment(parser) orelse return null;
-        return try parser.finishAt(start, value, .{ .object_property = .{
+        return try parser.finish(start, .{ .object_property = .{
             .key = key,
             .value = value,
             .kind = .init,
@@ -121,7 +121,7 @@ pub fn parseProperty(parser: *Parser) Error!?ast.NodeIndex {
         key_span,
     );
     if (default_value != .null) {
-        value = try parser.finishAt(key_span.start, default_value, .{ .assignment_expression = .{
+        value = try parser.finish(key_span.start, .{ .assignment_expression = .{
             .left = value,
             .right = default_value,
             .operator = .assign,
@@ -129,7 +129,7 @@ pub fn parseProperty(parser: *Parser) Error!?ast.NodeIndex {
         parser.state.cover_init_names += 1;
     }
 
-    return try parser.finishAt(start, value, .{ .object_property = .{
+    return try parser.finish(start, .{ .object_property = .{
         .key = key,
         .value = value,
         .kind = .init,
@@ -210,19 +210,15 @@ fn parseMethod(
     const outer = parser.enterFunction(is_async, is_generator);
     defer parser.leaveFunction(outer);
 
-    const is_ts = parser.tree.isTs();
     const function_start = parser.current_token.span.start;
-    const type_parameters: ast.NodeIndex = if (is_ts) try ts.parseTypeParameters(parser) else .null;
+    const type_parameters = try ts.parseTypeParameters(parser);
     const params = try functions.parseFormalParameters(
         parser,
         .unique_formal_parameters,
         false,
     ) orelse return null;
     if (!try functions.checkAccessorArity(parser, kind, params)) return null;
-    const return_type: ast.NodeIndex = if (is_ts and parser.at(.colon))
-        try ts.parseReturnTypeAnnotation(parser) orelse return null
-    else
-        .null;
+    const return_type = try ts.parseReturnTypeAnnotation(parser) orelse return null;
     const body = try functions.parseFunctionBody(parser, .required) orelse return null;
 
     const function = try parser.finish(function_start, .{ .function = .{
