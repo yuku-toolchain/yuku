@@ -22,3 +22,10 @@ class Constructor {
     override readonly g: number,
   ) {}
 }
+
+class LineBreaks {
+  static
+  static
+  static
+  method() {}
+}

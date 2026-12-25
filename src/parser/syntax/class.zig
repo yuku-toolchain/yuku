@@ -401,12 +401,17 @@ fn parseModifiers(parser: *Parser, modifiers: *Modifiers) Error!ast.NodeIndex {
         const accessor_before_star = next.tag == .star and
             (token.tag == .get or token.tag == .set);
         const may_break_line = token.tag == .static or token.tag == .get or token.tag == .set;
+        // after a static modifier, a static on another line is the field name;
+        // the line break ends that field instead of starting a duplicate modifier
+        const duplicate_static = token.tag == .static and modifiers.static and
+            (token.hasLineTerminatorBefore() or next.hasLineTerminatorBefore());
 
         const is_modifier =
             !token.isEscaped() and
             canStartElementKey(next.tag) and
             !accessor_before_star and
             (may_break_line or !next.hasLineTerminatorBefore()) and
+            !duplicate_static and
             !modifiers.conflicts(token.tag);
         if (!is_modifier) return try literals.parseIdentifierName(parser) orelse .null;
 
