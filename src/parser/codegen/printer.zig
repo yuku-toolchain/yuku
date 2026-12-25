@@ -1855,10 +1855,7 @@ const Printer = struct {
 
     fn emit_ts_module_declaration(self: *Self, d: *const ast.TSModuleDeclaration) void {
         self.print(.{ .{ d.declare, "declare " }, d.kind.toString(), " ", d.id });
-        if (d.has_attributes) {
-            self.out.writeStr(" with {");
-            self.printBraced(self.tree.extra(d.attributes), .null);
-        }
+        self.print(.{.{ " with ", "{", sp, d.attributes, sp, "}" }});
         if (d.body != .null) self.print(.{ sp, d.body }) else self.softSemi();
     }
 
