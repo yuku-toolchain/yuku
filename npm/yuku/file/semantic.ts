@@ -277,8 +277,7 @@ export class Reference {
   }
   /** Null for a global or undeclared name. */
   get binding(): Binding | null {
-    const binding = this.model.semantic.reference.symbolId(this.id);
-    return binding === null ? null : this.model.bindings[binding]!;
+    return this.model.bindingAt(this.model.semantic.reference.symbolId(this.id));
   }
 }
 
@@ -305,8 +304,7 @@ export class Import {
   }
   /** The binding it declares. */
   get local(): Binding | null {
-    const binding = this.model.semantic.import.symbolId(this.id);
-    return binding === null ? null : this.model.bindings[binding]!;
+    return this.model.bindingAt(this.model.semantic.import.symbolId(this.id));
   }
   get specifier(): string {
     return this.model.semantic.import.specifier(this.id);
@@ -356,8 +354,7 @@ export class Export {
   }
   /** The binding it exports from this file. */
   get local(): Binding | null {
-    const binding = this.model.semantic.export.symbolId(this.id);
-    return binding === null ? null : this.model.bindings[binding]!;
+    return this.model.bindingAt(this.model.semantic.export.symbolId(this.id));
   }
   /** The module it re-exports from. */
   get specifier(): string | null {
@@ -425,6 +422,10 @@ export class Model {
     return scopes.length > 1 && scopes[1]!.kind === "module" ? scopes[1]! : scopes[0]!;
   }
 
+  bindingAt(id: number | null): Binding | null {
+    return id === null ? null : this.bindings[id]!;
+  }
+
   bindingName(id: number): string {
     return this.names.get(id) ?? this.semantic.symbol.name(id);
   }
@@ -461,8 +462,7 @@ export class Model {
       }
       this.declarationsByNode = map;
     }
-    const id = this.declarationsByNode.get(index);
-    return id === undefined ? null : this.bindings[id]!;
+    return this.bindingAt(this.declarationsByNode.get(index) ?? null);
   }
 
   referenceAt(index: number): Reference | null {

@@ -164,27 +164,23 @@ function keepExportNames(
   name: string,
 ): void {
   const exportKind = sites.every(({ declaration }) => isType(declaration)) ? "type" : "value";
-  for (let i = sites.length - 1; i >= 0; i--) {
+  const last = sites.length - 1;
+  for (let i = last; i >= 0; i--) {
     const { statement, declaration, slot } = sites[i]!;
     if (file.lang === "dts" && "declare" in declaration && !isType(declaration)) {
       declaration.declare = true;
     }
-    const nodes = [declaration];
-    const isLast = i === sites.length - 1;
-    const names = declaredNames(declaration).filter((local) => isLast || local !== name);
-    if (names.length > 0) {
-      const list = b.ExportNamedDeclaration({
-        specifiers: names.map((local) =>
-          b.ExportSpecifier({
-            local: b.Identifier({ name: local }),
-            exported: b.Identifier({ name: local === name ? previous : local }),
-          }),
-        ),
-      });
-      if (statement.exportKind !== undefined) list.exportKind = exportKind;
-      nodes.push(list);
-    }
-    replaceAt(slot, nodes);
+    const specifiers = declaredNames(declaration)
+      .filter((local) => i === last || local !== name)
+      .map((local) =>
+        b.ExportSpecifier({
+          local: b.Identifier({ name: local }),
+          exported: b.Identifier({ name: local === name ? previous : local }),
+        }),
+      );
+    const list = b.ExportNamedDeclaration({ specifiers });
+    if (statement.exportKind !== undefined) list.exportKind = exportKind;
+    replaceAt(slot, specifiers.length > 0 ? [declaration, list] : [declaration]);
   }
 }
 
