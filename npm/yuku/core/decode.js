@@ -1384,8 +1384,8 @@ return { type: "JSXText", start, end, value: f1 === f3 ? raw : str(f1, f2), raw 
     o += referenceCount * 6;
     const imports = _u32.subarray(o, o + importCount * 8);
     o += importCount * 8;
-    const exports = _u32.subarray(o, o + exportCount * 10);
-    o += exportCount * 10;
+    const exports = _u32.subarray(o, o + exportCount * 9);
+    o += exportCount * 9;
     const nodeScopes = _u32.subarray(o, o + nodeScopeCount);
     o += nodeScopeCount;
     if (o > _u32.length)
@@ -1438,13 +1438,13 @@ return { type: "JSXText", start, end, value: f1 === f3 ? raw : str(f1, f2), raw 
       },
       export: {
         count: exportCount,
-        kind: (i) => EXPORT_KINDS[exports[i * 10 + 0] & 7],
-        typeOnly: (i) => ((exports[i * 10 + 0] >> 3) & 1) !== 0,
-        name: (i) => str(exports[i * 10 + 1], exports[i * 10 + 2]),
-        fromName: (i) => str(exports[i * 10 + 4], exports[i * 10 + 5]),
-        specifier: (i) => str(exports[i * 10 + 6], exports[i * 10 + 7]),
-        symbolId: (i) => _id(exports[i * 10 + 3]),
-        node: (i) => nodeOf(exports[i * 10 + 8]),
+        kind: (i) => EXPORT_KINDS[exports[i * 9 + 0] & 7],
+        typeOnly: (i) => ((exports[i * 9 + 0] >> 3) & 1) !== 0,
+        name: (i) => str(exports[i * 9 + 1], exports[i * 9 + 2]),
+        fromName: (i) => str(exports[i * 9 + 4], exports[i * 9 + 5]),
+        specifier: (i) => str(exports[i * 9 + 6], exports[i * 9 + 7]),
+        symbolId: (i) => _id(exports[i * 9 + 3]),
+        node: (i) => nodeOf(exports[i * 9 + 8]),
       },
       moduleFlags: {
         usesRequire: (moduleFlags & 1) !== 0,
