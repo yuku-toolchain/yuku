@@ -1,8 +1,8 @@
 test/parser/misc/ts
 ===================
-Passed:       119/119 (100.00%)
+Passed:       122/122 (100.00%)
 Failed:       0
-AST mismatch: 0/119
+AST mismatch: 0/122
 
 ✓ test/parser/misc/ts/abstract-constructor-body.ts
 error: 'abstract' modifier cannot appear on a constructor declaration
@@ -53,6 +53,17 @@ error: 'declare' modifier can only appear on a property declaration
  9 |   declare bodyless(): void;
    |
    = help: Remove 'declare'
+
+
+✓ test/parser/misc/ts/class-modifier-diagnostics.ts
+error: 'readonly' modifier already seen
+   |
+ 1 | class Fields {
+ 2 |   readonly readonly duplicateReadonly: number;
+   |            ^^^^^^^^
+ 3 |   static static duplicateStatic: number;
+   |
+   = help: Remove the repeated modifier
 
 
 ✓ test/parser/misc/ts/class-readonly-modifier.ts

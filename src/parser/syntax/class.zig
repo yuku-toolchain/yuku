@@ -288,7 +288,7 @@ fn parseIndexSignatureElement(
     return node;
 }
 
-const Modifiers = struct {
+pub const Modifiers = struct {
     static: bool = false,
     async: bool = false,
     generator: bool = false,
@@ -303,19 +303,81 @@ const Modifiers = struct {
     definite: bool = false,
 
     fn conflicts(self: Modifiers, tag: TokenTag) bool {
-        // `accessor` sits directly before the key, so a following modifier word is the key
-        if (self.accessor) return true;
         return switch (tag) {
-            .async, .get, .set => self.async or self.kind != .method,
-            inline .static, .accessor, .declare, .abstract, .override, .readonly => |flag| {
-                return @field(self, @tagName(flag));
-            },
-            .public, .private, .protected => self.accessibility != .none,
-            else => unreachable,
+            .async => self.kind != .method,
+            .get, .set => self.async or self.kind != .method,
+            else => false,
         };
     }
 
-    fn set(self: *Modifiers, tag: TokenTag) void {
+    pub fn check(self: *const Modifiers, parser: *Parser, tag: TokenTag) Error!void {
+        const keyword = tag.toString().?;
+        const duplicate = switch (tag) {
+            .public, .private, .protected => self.accessibility != .none,
+            inline .static, .async, .accessor, .declare, .abstract, .override, .readonly => |flag| @field(self, @tagName(flag)),
+            .get, .set => false,
+            else => unreachable,
+        };
+        if (duplicate) {
+            try parser.report(parser.current_token.span, try parser.fmt(
+                "'{s}' modifier already seen",
+                .{keyword},
+            ), .{ .help = "Remove the repeated modifier" });
+            return;
+        }
+
+        const earlier: ?TokenTag = switch (tag) {
+            .public, .private, .protected => if (self.override)
+                .override
+            else if (self.static)
+                .static
+            else if (self.accessor)
+                .accessor
+            else if (self.readonly)
+                .readonly
+            else if (self.async)
+                .async
+            else if (self.abstract)
+                .abstract
+            else
+                null,
+            .static => if (self.readonly)
+                .readonly
+            else if (self.async)
+                .async
+            else if (self.accessor)
+                .accessor
+            else if (self.override)
+                .override
+            else
+                null,
+            .abstract => if (self.override)
+                .override
+            else if (self.accessor)
+                .accessor
+            else
+                null,
+            .override => if (self.readonly)
+                .readonly
+            else if (self.accessor)
+                .accessor
+            else if (self.async)
+                .async
+            else
+                null,
+            .declare => if (self.abstract) .abstract else null,
+            .async, .get, .set, .accessor, .readonly => null,
+            else => unreachable,
+        };
+        if (earlier) |modifier| {
+            try parser.report(parser.current_token.span, try parser.fmt(
+                "'{s}' modifier must precede '{s}' modifier",
+                .{ keyword, modifier.toString().? },
+            ), .{});
+        }
+    }
+
+    pub fn set(self: *Modifiers, tag: TokenTag) void {
         switch (tag) {
             inline .static, .async, .accessor, .declare, .abstract, .override, .readonly => |flag| {
                 @field(self, @tagName(flag)) = true;
@@ -339,15 +401,21 @@ fn parseModifiers(parser: *Parser, modifiers: *Modifiers) Error!ast.NodeIndex {
         const accessor_before_star = next.tag == .star and
             (token.tag == .get or token.tag == .set);
         const may_break_line = token.tag == .static or token.tag == .get or token.tag == .set;
+        // after a static modifier, a static on another line is the field name;
+        // the line break ends that field instead of starting a duplicate modifier
+        const duplicate_static = token.tag == .static and modifiers.static and
+            (token.hasLineTerminatorBefore() or next.hasLineTerminatorBefore());
 
         const is_modifier =
             !token.isEscaped() and
             canStartElementKey(next.tag) and
             !accessor_before_star and
             (may_break_line or !next.hasLineTerminatorBefore()) and
+            !duplicate_static and
             !modifiers.conflicts(token.tag);
         if (!is_modifier) return try literals.parseIdentifierName(parser) orelse .null;
 
+        try modifiers.check(parser, token.tag);
         try parser.advance() orelse return .null;
         modifiers.set(token.tag);
     }
