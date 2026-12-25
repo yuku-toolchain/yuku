@@ -162,7 +162,6 @@
         "kind": "module",
         "declare": true,
         "global": false,
-        "attributes": [],
         "body": {
           "type": "TSModuleBlock",
           "start": 186,

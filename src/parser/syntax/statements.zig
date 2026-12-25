@@ -182,19 +182,18 @@ fn parseExpressionOrLabeledStatementOrDirective(parser: *Parser) Error!?ast.Node
 
     if (parser.context.directive_prologue and data == .string_literal) {
         const span = parser.tree.span(expression);
-        const end = try parser.eatSemicolon(span.end) orelse return null;
-        return try parser.tree.addNode(.{
+        return parser.finishStatement(span.start, .{
             .directive = .{
                 .expression = expression,
                 // "use strict" recognition matches exact code units, not the decoded value
                 .value = parser.tree.sourceSlice(span.start + 1, span.end - 1),
             },
-        }, .{ .start = span.start, .end = end });
+        });
     }
     if (data == .identifier_reference and parser.at(.colon)) {
         return parseLabeledStatement(parser, expression);
     }
-    return @call(.always_inline, finishExpressionStatement, .{ parser, expression });
+    return finishExpressionStatement(parser, expression);
 }
 
 fn parseExpressionStatement(parser: *Parser) Error!?ast.NodeIndex {
@@ -202,13 +201,13 @@ fn parseExpressionStatement(parser: *Parser) Error!?ast.NodeIndex {
     return finishExpressionStatement(parser, expression);
 }
 
-fn finishExpressionStatement(parser: *Parser, expression: ast.NodeIndex) Error!?ast.NodeIndex {
-    const span = parser.tree.span(expression);
-    const end = try parser.eatSemicolon(span.end) orelse return null;
-    return try parser.tree.addNode(
-        .{ .expression_statement = .{ .expression = expression } },
-        .{ .start = span.start, .end = end },
-    );
+inline fn finishExpressionStatement(
+    parser: *Parser,
+    expression: ast.NodeIndex,
+) Error!?ast.NodeIndex {
+    return parser.finishStatement(parser.tree.span(expression).start, .{
+        .expression_statement = .{ .expression = expression },
+    });
 }
 
 noinline fn parseAwaitUsingOrExpression(parser: *Parser) Error!?ast.NodeIndex {
@@ -236,7 +235,7 @@ fn parseLabeledStatement(parser: *Parser, identifier: ast.NodeIndex) Error!?ast.
 
     _ = try parser.take(.colon) orelse return null;
     const body = try parseSingleStatement(parser) orelse return null;
-    return try parser.finishAt(span.start, body, .{
+    return try parser.finish(span.start, .{
         .labeled_statement = .{ .label = label, .body = body },
     });
 }
@@ -296,7 +295,6 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
     else
         try expressions.parseFull(parser) orelse return null;
 
-    var end = parser.current_token.span.end;
     const colon_message = if (is_default)
         "Expected ':' after 'default'"
     else
@@ -309,8 +307,6 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
         !parser.at(.eof))
     {
         const statement = try parseStatement(parser, .other) orelse break;
-        end = parser.tree.span(statement).end;
-
         const data = parser.tree.data(statement);
         if (data == .variable_declaration) {
             const kind = data.variable_declaration.kind;
@@ -327,10 +323,9 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
         try consequent.append(statement);
     }
 
-    return try parser.tree.addNode(
-        .{ .switch_case = .{ .@"test" = test_expr, .consequent = try consequent.finish() } },
-        .{ .start = start, .end = end },
-    );
+    return try parser.finish(start, .{
+        .switch_case = .{ .@"test" = test_expr, .consequent = try consequent.finish() },
+    });
 }
 
 // https://tc39.es/ecma262/#sec-if-statement
@@ -347,7 +342,7 @@ fn parseIfStatement(parser: *Parser) Error!?ast.NodeIndex {
     else
         .null;
 
-    return try parser.finishAt(start, if (alternate != .null) alternate else consequent, .{
+    return try parser.finish(start, .{
         .if_statement = .{ .@"test" = test_expr, .consequent = consequent, .alternate = alternate },
     });
 }
@@ -361,7 +356,7 @@ fn parseWhileStatement(parser: *Parser) Error!?ast.NodeIndex {
         "Expected ')' after the 'while' condition",
     ) orelse return null;
     const body = try parseSingleStatement(parser) orelse return null;
-    return try parser.finishAt(start, body, .{
+    return try parser.finish(start, .{
         .while_statement = .{ .@"test" = test_expr, .body = body },
     });
 }
@@ -393,7 +388,7 @@ noinline fn parseWithStatement(parser: *Parser) Error!?ast.NodeIndex {
         "Expected ')' after the 'with' object",
     ) orelse return null;
     const body = try parseSingleStatement(parser) orelse return null;
-    return try parser.finishAt(start, body, .{
+    return try parser.finish(start, .{
         .with_statement = .{ .object = object, .body = body },
     });
 }
@@ -433,14 +428,9 @@ fn parseReturnStatement(parser: *Parser) Error!?ast.NodeIndex {
         .null
     else
         try expressions.parseFull(parser) orelse return null;
-    const end = try parser.eatSemicolon(
-        if (argument != .null) parser.tree.span(argument).end else keyword.end,
-    ) orelse return null;
-
-    return try parser.tree.addNode(
-        .{ .return_statement = .{ .argument = argument } },
-        .{ .start = keyword.start, .end = end },
-    );
+    return parser.finishStatement(keyword.start, .{
+        .return_statement = .{ .argument = argument },
+    });
 }
 
 // https://tc39.es/ecma262/#sec-throw-statement
@@ -454,11 +444,7 @@ fn parseThrowStatement(parser: *Parser) Error!?ast.NodeIndex {
     );
 
     const argument = try expressions.parseFull(parser) orelse return null;
-    const end = try parser.eatSemicolon(parser.tree.span(argument).end) orelse return null;
-    return try parser.tree.addNode(
-        .{ .throw_statement = .{ .argument = argument } },
-        .{ .start = start, .end = end },
-    );
+    return parser.finishStatement(start, .{ .throw_statement = .{ .argument = argument } });
 }
 
 // https://tc39.es/ecma262/#sec-try-statement
@@ -489,9 +475,7 @@ fn parseCatchClause(parser: *Parser) Error!?ast.NodeIndex {
     var param: ast.NodeIndex = .null;
     if (try parser.eat(.left_paren) orelse return null) {
         param = try patterns.parseBindingPattern(parser) orelse return null;
-        if (parser.tree.isTs() and parser.at(.colon)) {
-            param = try ts_types.parsePatternTypeAnnotation(parser, param) orelse return null;
-        }
+        param = try ts_types.parsePatternTypeAnnotation(parser, param) orelse return null;
         if (!try parser.expect(.right_paren, "Expected ')' after the 'catch' parameter", null)) {
             return null;
         }

@@ -182,11 +182,11 @@ fn parseImportSpecifier(parser: *Parser) Error!?ast.NodeIndex {
         .binding_identifier = .{ .name = name_data.identifier_name.name },
     }, name_span);
 
-    return try parser.tree.addNode(.{ .import_specifier = .{
+    return try parser.finish(start, .{ .import_specifier = .{
         .imported = if (parts.property_name != .null) parts.property_name else parts.name,
         .local = local,
         .import_kind = parts.kind,
-    } }, .{ .start = start, .end = name_span.end });
+    } });
 }
 
 // property_name is the imported name for imports and the local name for exports
@@ -298,11 +298,9 @@ pub fn parseExportDeclaration(parser: *Parser) Error!?ast.NodeIndex {
 fn parseTSExportAssignment(parser: *Parser, start: u32) Error!?ast.NodeIndex {
     _ = try parser.take(.assign) orelse return null;
     const expression = try expressions.parseAssignment(parser) orelse return null;
-    const end = try parser.eatSemicolon(parser.tree.span(expression).end) orelse return null;
-
-    return try parser.tree.addNode(.{
+    return parser.finishStatement(start, .{
         .ts_export_assignment = .{ .expression = expression },
-    }, .{ .start = start, .end = end });
+    });
 }
 
 fn parseTSNamespaceExportDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex {
@@ -369,16 +367,10 @@ fn parseExportDefaultDeclaration(parser: *Parser, start: u32) Error!?ast.NodeInd
         break :blk expressions.parseAssignment(parser);
     } orelse return null;
 
-    const declaration_end = parser.tree.span(declaration).end;
-    const end = if (is_expression)
-        try parser.eatSemicolon(declaration_end) orelse return null
-    else
-        declaration_end;
-
-    return try parser.tree.addNode(
-        .{ .export_default_declaration = .{ .declaration = declaration } },
-        .{ .start = start, .end = end },
-    );
+    if (is_expression) try parser.eatSemicolon() orelse return null;
+    return try parser.finish(start, .{
+        .export_default_declaration = .{ .declaration = declaration },
+    });
 }
 
 // caller already consumed `export` and any `type`
@@ -507,7 +499,7 @@ fn addExportNamedDeclaration(
     declaration: ast.NodeIndex,
     export_kind: ast.ImportOrExportKind,
 ) Error!ast.NodeIndex {
-    return parser.finishAt(start, declaration, .{ .export_named_declaration = .{
+    return parser.finish(start, .{ .export_named_declaration = .{
         .declaration = declaration,
         .specifiers = .empty,
         .source = .null,
@@ -543,7 +535,7 @@ pub fn parseExportDecorated(parser: *Parser, decorators: ast.IndexRange) Error!?
     ) orelse return null;
 
     if (!is_default) return try addExportNamedDeclaration(parser, start, declaration, .value);
-    return try parser.finishAt(start, declaration, .{
+    return try parser.finish(start, .{
         .export_default_declaration = .{ .declaration = declaration },
     });
 }
@@ -610,7 +602,7 @@ fn parseExportSpecifier(parser: *Parser) Error!?ast.NodeIndex {
     else
         try parser.tree.addNode(parser.tree.data(exported), parser.tree.span(exported));
 
-    return try parser.finishAt(start, exported, .{ .export_specifier = .{
+    return try parser.finish(start, .{ .export_specifier = .{
         .local = local,
         .exported = exported,
         .export_kind = parts.kind,

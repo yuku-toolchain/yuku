@@ -294,23 +294,17 @@ pub const Parser = struct {
         return matched;
     }
 
-    pub inline fn eatSemicolon(self: *Parser, end: u32) Error!?u32 {
-        var statement_end: ?u32 = end;
-        if (self.current_token.tag == .semicolon) {
-            statement_end = self.current_token.span.end;
-            if (try self.advance() == null) statement_end = null;
-        } else if (!self.canInsertSemicolon()) {
-            try self.reportMissingSemicolon();
-            statement_end = null;
-        }
-        return statement_end;
+    pub inline fn eatSemicolon(self: *Parser) Error!?void {
+        if (self.current_token.tag == .semicolon) return self.advance();
+        if (!self.canInsertSemicolon()) return self.reportMissingSemicolon();
     }
 
-    fn reportMissingSemicolon(self: *Parser) Error!void {
+    fn reportMissingSemicolon(self: *Parser) Error!?void {
         @branchHint(.cold);
         try self.reportExpected("Expected ';' after the statement", .{
             .help = "Add ';' or a line break before it",
         });
+        return null;
     }
 
     /// https://tc39.es/ecma262/#sec-rules-of-automatic-semicolon-insertion
@@ -438,17 +432,12 @@ pub const Parser = struct {
         return self.tree.addNode(data, .{ .start = start, .end = self.prev_token_end });
     }
 
-    pub inline fn finishAt(
+    pub inline fn finishStatement(
         self: *Parser,
         start: u32,
-        last: ast.NodeIndex,
         data: ast.NodeData,
-    ) Error!ast.NodeIndex {
-        return self.tree.addNode(data, .{ .start = start, .end = self.tree.span(last).end });
-    }
-
-    pub fn finishStatement(self: *Parser, start: u32, data: ast.NodeData) Error!?ast.NodeIndex {
-        _ = try self.eatSemicolon(self.prev_token_end) orelse return null;
+    ) Error!?ast.NodeIndex {
+        try self.eatSemicolon() orelse return null;
         return try self.finish(start, data);
     }
 

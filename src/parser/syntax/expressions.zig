@@ -558,7 +558,7 @@ fn parseMetaProperty(
     }
 
     const property = try literals.parseIdentifierName(parser) orelse return null;
-    return try parser.finishAt(parser.tree.span(meta).start, property, .{
+    return try parser.finish(parser.tree.span(meta).start, .{
         .meta_property = .{ .meta = meta, .property = property },
     });
 }
@@ -703,7 +703,7 @@ fn parseBinaryExpression(
         try reportStrayPrivateIdentifier(parser, right);
     }
 
-    return try parser.finishAt(parser.tree.span(left).start, right, .{
+    return try parser.finish(parser.tree.span(left).start, .{
         .binary_expression = .{ .left = left, .right = right, .operator = operator },
     });
 }
@@ -766,7 +766,7 @@ fn parseSequenceExpression(
         try expressions.append(last);
     }
 
-    return try parser.finishAt(parser.tree.span(left).start, last, .{
+    return try parser.finish(parser.tree.span(left).start, .{
         .sequence_expression = .{ .expressions = try expressions.finish() },
     });
 }
@@ -809,7 +809,7 @@ fn parseAssignmentExpression(
     const right = try parseExpression(parser, precedence, options) orelse return null;
     parser.state.stripped_paren = saved_stripped_paren;
 
-    return try parser.finishAt(left_span.start, right, .{
+    return try parser.finish(left_span.start, .{
         .assignment_expression = .{ .left = target, .right = right, .operator = operator },
     });
 }
@@ -839,7 +839,7 @@ fn parseConditionalExpression(
     // the alternate is AssignmentExpression[?In] and right associative
     const alternate = try parseExpression(parser, precedence, options) orelse return null;
 
-    return try parser.finishAt(start, alternate, .{ .conditional_expression = .{
+    return try parser.finish(start, .{ .conditional_expression = .{
         .@"test" = @"test",
         .consequent = consequent,
         .alternate = alternate,
@@ -885,7 +885,7 @@ inline fn parseMemberProperty(
         break :name try literals.addIdentifierName(parser, token);
     } else try parsePrivateMemberProperty(parser) orelse return null;
 
-    return try parser.finishAt(parser.tree.span(object_node).start, property, .{
+    return try parser.finish(parser.tree.span(object_node).start, .{
         .member_expression = .{
             .object = object_node,
             .property = property,
@@ -971,7 +971,7 @@ fn parseArguments(parser: *Parser, comptime message: []const u8) Error!?ast.Inde
 pub fn parseSpreadElement(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.spread) orelse return null;
     const argument = try parseAssignment(parser) orelse return null;
-    return try parser.finishAt(start, argument, .{ .spread_element = .{ .argument = argument } });
+    return try parser.finish(start, .{ .spread_element = .{ .argument = argument } });
 }
 
 pub fn parseTaggedTemplateExpression(
@@ -986,7 +986,7 @@ pub fn parseTaggedTemplateExpression(
     else
         try literals.parseTemplateLiteral(parser, true) orelse return null;
 
-    return try parser.finishAt(start, quasi, .{ .tagged_template_expression = .{
+    return try parser.finish(start, .{ .tagged_template_expression = .{
         .tag = tag_node,
         .quasi = quasi,
         .type_arguments = type_arguments,
@@ -1036,7 +1036,7 @@ fn parseOptionalChain(parser: *Parser, left: ast.NodeIndex) Error!?ast.NodeIndex
         }
     }
 
-    return try parser.finishAt(chain_start, expr, .{ .chain_expression = .{ .expression = expr } });
+    return try parser.finish(chain_start, .{ .chain_expression = .{ .expression = expr } });
 }
 
 // caller already consumed the `?.`

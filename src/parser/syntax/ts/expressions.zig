@@ -53,7 +53,7 @@ pub fn parseTypeAssertion(parser: *Parser) Error!?ast.NodeIndex {
 
     const expression = try expressions.parseExpression(parser, Precedence.Unary, .{}) orelse
         return null;
-    return try parser.finishAt(start, expression, .{
+    return try parser.finish(start, .{
         .ts_type_assertion = .{ .type_annotation = type_annotation, .expression = expression },
     });
 }
@@ -65,10 +65,10 @@ pub fn parseAsOrSatisfiesExpression(parser: *Parser, left: ast.NodeIndex) Error!
 
     const annotation = try types.parseType(parser) orelse return null;
     const start = parser.tree.span(left).start;
-    if (keyword == .as) return try parser.finishAt(start, annotation, .{
+    if (keyword == .as) return try parser.finish(start, .{
         .ts_as_expression = .{ .expression = left, .type_annotation = annotation },
     });
-    return try parser.finishAt(start, annotation, .{
+    return try parser.finish(start, .{
         .ts_satisfies_expression = .{ .expression = left, .type_annotation = annotation },
     });
 }
@@ -97,7 +97,7 @@ pub fn parseTypeArgumentedCallOrInstantiation(
         else => {},
     }
 
-    const node = try parser.finishAt(parser.tree.span(callee).start, type_arguments, .{
+    const node = try parser.finish(parser.tree.span(callee).start, .{
         .ts_instantiation_expression = .{
             .expression = callee,
             .type_arguments = type_arguments,
@@ -230,10 +230,7 @@ pub fn parseArrow(
         .arrow_formal_parameters,
         false,
     ) orelse return null;
-    const return_type: ast.NodeIndex = if (parser.tree.isTs() and parser.at(.colon))
-        try types.parseReturnTypeAnnotation(parser) orelse return null
-    else
-        .null;
+    const return_type = try types.parseReturnTypeAnnotation(parser) orelse return null;
     if (speculative and return_type != .null and
         parser.diagnostics.items.len != diagnostics_len) return null;
 

@@ -458,15 +458,15 @@ test("a hashbang is reprinted verbatim", () => {
   );
 });
 
-test("ambient module import attributes print, including an empty clause", () => {
+test("ambient module import attributes print, and an empty clause drops", () => {
   const source = `declare module "*" with { type: "css" } {}
 declare module "*.empty" with {} {}`;
   expect(gen(source)).toMatchInlineSnapshot(`
     "declare module "*" with { type: "css" } {}
-    declare module "*.empty" with {} {}"
+    declare module "*.empty" {}"
   `);
   expect(gen(source, { format: "compact" })).toMatchInlineSnapshot(
-    `"declare module"*" with {type:"css"}{}declare module"*.empty" with {}{}"`,
+    `"declare module"*" with{type:"css"}{}declare module"*.empty"{}"`,
   );
 });
 

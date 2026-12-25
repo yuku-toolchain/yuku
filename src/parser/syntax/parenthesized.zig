@@ -125,7 +125,7 @@ pub fn buildArrowFunction(
             return null;
     }
 
-    return try parser.finishAt(arrow_start, body, .{ .arrow_function_expression = .{
+    return try parser.finish(arrow_start, .{ .arrow_function_expression = .{
         .expression = is_expression,
         .async = is_async,
         .params = params,

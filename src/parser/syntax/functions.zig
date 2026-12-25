@@ -58,16 +58,9 @@ pub fn parseFunction(
     }
 
     const is_ts = parser.tree.isTs();
-    const type_parameters: ast.NodeIndex = if (is_ts) try ts.parseTypeParameters(parser) else .null;
+    const type_parameters = try ts.parseTypeParameters(parser);
     const params = try parseFormalParameters(parser, .formal_parameters, false) orelse return null;
-    const params_end = parser.tree.span(params).end;
-
-    var return_type: ast.NodeIndex = .null;
-    var return_type_end: u32 = params_end;
-    if (is_ts and parser.at(.colon)) {
-        return_type = try ts.parseReturnTypeAnnotation(parser) orelse return null;
-        return_type_end = parser.tree.span(return_type).end;
-    }
+    const return_type = try ts.parseReturnTypeAnnotation(parser) orelse return null;
 
     const is_ambient_declaration = parser.ts_context.ambient and !is_function_expression;
     if (is_ambient_declaration and parser.at(.left_brace)) {
@@ -84,10 +77,7 @@ pub fn parseFunction(
     else
         try parseFunctionBody(parser, presence) orelse .null;
 
-    const end = if (body != .null)
-        parser.tree.span(body).end
-    else
-        try parser.eatSemicolon(return_type_end) orelse return null;
+    if (body == .null) try parser.eatSemicolon() orelse return null;
 
     const function_type: ast.FunctionType = if (is_function_expression)
         .function_expression
@@ -96,7 +86,7 @@ pub fn parseFunction(
     else
         .function_declaration;
 
-    return try parser.tree.addNode(.{ .function = .{
+    return try parser.finish(start, .{ .function = .{
         .type = function_type,
         .id = id,
         .generator = is_generator,
@@ -106,7 +96,7 @@ pub fn parseFunction(
         .body = body,
         .type_parameters = type_parameters,
         .return_type = return_type,
-    } }, .{ .start = start, .end = end });
+    } });
 }
 
 pub const BodyPresence = enum { required, optional };
@@ -249,19 +239,17 @@ fn parseFormalParameter(
         if (try parser.eat(.question) orelse return null) {
             ts.markPatternOptional(parser, pattern, parser.prev_token_end);
         }
-        if (parser.at(.colon)) {
-            pattern = try ts.parsePatternTypeAnnotation(parser, pattern) orelse return null;
-        }
+        pattern = try ts.parsePatternTypeAnnotation(parser, pattern) orelse return null;
     }
 
     if (try parser.eat(.assign) orelse return null) {
         const default_value = try expressions.parseAssignment(parser) orelse return null;
-        pattern = try parser.finishAt(parser.tree.span(pattern).start, default_value, .{
+        pattern = try parser.finish(parser.tree.span(pattern).start, .{
             .assignment_pattern = .{ .left = pattern, .right = default_value },
         });
     }
 
-    if (is_property) return try parser.finishAt(start, pattern, .{ .ts_parameter_property = .{
+    if (is_property) return try parser.finish(start, .{ .ts_parameter_property = .{
         .decorators = decorators,
         .parameter = pattern,
         .override = override,
@@ -302,20 +290,11 @@ pub fn checkAccessorArity(parser: *Parser, kind: anytype, params: ast.NodeIndex)
 // wrapped in `formal_parameter` so signature walks and the decoder unwrap rule keep working
 fn parseThisParameter(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.this) orelse return null;
-    var end = parser.prev_token_end;
-
-    var type_annotation: ast.NodeIndex = .null;
-    if (parser.at(.colon)) {
-        type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
-        end = parser.tree.span(type_annotation).end;
-    }
-
-    const span: ast.Span = .{ .start = start, .end = end };
-    const this_param = try parser.tree.addNode(
-        .{ .ts_this_parameter = .{ .type_annotation = type_annotation } },
-        span,
-    );
-    return try parser.tree.addNode(.{ .formal_parameter = .{ .pattern = this_param } }, span);
+    const type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
+    const this_param = try parser.finish(start, .{
+        .ts_this_parameter = .{ .type_annotation = type_annotation },
+    });
+    return try parser.finish(start, .{ .formal_parameter = .{ .pattern = this_param } });
 }
 
 // `constructor(readonly)` names a parameter, not a modifier

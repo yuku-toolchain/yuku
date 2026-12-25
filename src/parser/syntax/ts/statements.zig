@@ -160,12 +160,11 @@ pub fn parseImportEqualsBody(
             .{ .help = "Remove 'type', or use 'import type x from \"m\"'" },
         );
     }
-    const end = try parser.eatSemicolon(parser.tree.span(module_reference).end) orelse return null;
-    return try parser.tree.addNode(.{ .ts_import_equals_declaration = .{
+    return parser.finishStatement(start, .{ .ts_import_equals_declaration = .{
         .id = id,
         .module_reference = module_reference,
         .import_kind = import_kind,
-    } }, .{ .start = start, .end = end });
+    } });
 }
 
 fn parseModuleReference(parser: *Parser) Error!?ast.NodeIndex {
@@ -200,13 +199,12 @@ fn parseTypeAliasDeclaration(
     )) return null;
 
     const type_annotation = try types.parseTypeAliasBody(parser) orelse return null;
-    const end = try parser.eatSemicolon(parser.tree.span(type_annotation).end) orelse return null;
-    return try parser.tree.addNode(.{ .ts_type_alias_declaration = .{
+    return parser.finishStatement(start, .{ .ts_type_alias_declaration = .{
         .id = id,
         .type_parameters = type_parameters,
         .type_annotation = type_annotation,
         .declare = modifiers.declare,
-    } }, .{ .start = start, .end = end });
+    } });
 }
 
 pub fn parseInterfaceDeclaration(
@@ -256,9 +254,8 @@ fn parseHeritage(
 ) Error!?ast.NodeIndex {
     const expression = try parseHeritageExpression(parser) orelse return null;
     const type_arguments = try types.parseTypeArguments(parser);
-    return try parser.finishAt(
+    return try parser.finish(
         parser.tree.span(expression).start,
-        if (type_arguments != .null) type_arguments else expression,
         @unionInit(ast.NodeData, @tagName(tag), .{
             .expression = expression,
             .type_arguments = type_arguments,
@@ -278,7 +275,7 @@ fn parseHeritageExpression(parser: *Parser) Error!?ast.NodeIndex {
             .{ .help = "Identifiers start with a letter, '_', or '$'" },
         );
         const property = try literals.parseIdentifierName(parser) orelse return null;
-        expression = try parser.finishAt(parser.tree.span(expression).start, property, .{
+        expression = try parser.finish(parser.tree.span(expression).start, .{
             .member_expression = .{
                 .object = expression,
                 .property = property,
@@ -324,16 +321,13 @@ fn parseEnumMember(parser: *Parser) Error!?ast.NodeIndex {
     const start = parser.current_token.span.start;
     const id, const computed = try parseEnumMemberName(parser) orelse return null;
 
-    var end = parser.prev_token_end;
-    var initializer: ast.NodeIndex = .null;
-    if (try parser.eat(.assign) orelse return null) {
-        initializer = try expressions.parseAssignment(parser) orelse return null;
-        end = parser.tree.span(initializer).end;
-    }
-    return try parser.tree.addNode(
-        .{ .ts_enum_member = .{ .id = id, .initializer = initializer, .computed = computed } },
-        .{ .start = start, .end = end },
-    );
+    const initializer: ast.NodeIndex = if (try parser.eat(.assign) orelse return null)
+        try expressions.parseAssignment(parser) orelse return null
+    else
+        .null;
+    return try parser.finish(start, .{
+        .ts_enum_member = .{ .id = id, .initializer = initializer, .computed = computed },
+    });
 }
 
 fn parseEnumMemberName(parser: *Parser) Error!?struct { ast.NodeIndex, bool } {
@@ -432,12 +426,10 @@ fn parseModuleDeclaration(
         const head = try literals.parseBindingIdentifier(parser) orelse return null;
         break :name try types.extendQualifiedName(parser, head, .public) orelse return null;
     };
-    const has_attributes = parser.tree.data(id) == .string_literal and parser.at(.with) and
-        parser.peekAhead().tag == .left_brace;
-    const attributes: ast.IndexRange = if (has_attributes)
-        try modules.parseWithClause(parser, .ambient_module)
-    else
-        .empty;
+    const quoted = parser.tree.data(id) == .string_literal;
+    const has_clause = quoted and parser.at(.with) and parser.peekAhead().tag == .left_brace;
+    const attributes: ast.IndexRange =
+        if (has_clause) try modules.parseWithClause(parser, .ambient_module) else .empty;
     const body: ast.NodeIndex = if (parser.at(.left_brace))
         try parseModuleBlock(parser) orelse return null
     else
@@ -449,12 +441,11 @@ fn parseModuleDeclaration(
         .body = body,
         .kind = kind,
         .declare = modifiers.declare,
-        .has_attributes = has_attributes,
     } };
     if (body != .null) return try parser.finish(start, data);
 
     // only an ambient `declare module "m"` may omit its body
-    if (parser.tree.data(id) != .string_literal) try parser.report(
+    if (!quoted) try parser.report(
         .{ .start = start, .end = parser.tree.span(id).end },
         switch (kind) {
             .namespace => "A namespace declaration requires a body",
