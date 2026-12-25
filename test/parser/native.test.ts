@@ -92,7 +92,9 @@ describe.skipIf(!shipsAddon)("the Node-API addon", () => {
       print(file);
       file.reanalyze();
       print(file);
-      const inlined = require.resolve("./npm/yuku/dist/wasm/inline.js") in require.cache;
+      const inlined = ["inline.js", "compressed.js", "fzstd.cjs"].some(
+        (name) => require.resolve("./npm/yuku/dist/wasm/" + name) in require.cache,
+      );
       console.log(JSON.stringify({ paths, calls, inlined }));
     `);
     const { paths, calls, inlined } = JSON.parse(loaded) as {
@@ -151,22 +153,50 @@ test("only runtimes with the node condition load an addon, each from its own pac
   }
 });
 
+function checkFallback(entry: string, legacy: boolean): void {
+  const output = child(`
+    process.dlopen = () => {
+      throw new Error("native addons are not supported here");
+    };
+    const decompress = Bun.zstdDecompressSync;
+    let inflations = 0;
+    Bun.zstdDecompressSync = ${legacy} ? undefined : (bytes) => {
+      inflations++;
+      return decompress(bytes);
+    };
+    let compiled = 0;
+    WebAssembly.Module = new Proxy(WebAssembly.Module, {
+      construct(target, args) {
+        compiled++;
+        return Reflect.construct(target, args);
+      },
+    });
+    const { parse } = await import(${JSON.stringify(entry)});
+    const before = [compiled, inflations];
+    const file = parse("let é = 1;", { analyze: true });
+    const end = file.program.body[0].end;
+    const names = file.bindings.map((b) => b.name);
+    const count = parse("let a; let b;").program.body.length;
+    console.log(JSON.stringify([before, compiled, inflations, end, names, count]));
+  `);
+  expect(JSON.parse(output)).toEqual([[0, 0], 1, legacy ? 0 : 1, 10, ["é"], 2]);
+}
+
 test("the package parses with WebAssembly where no addon loads, bundled or not", async () => {
-  const bundle = await Bun.build({
-    entrypoints: [require.resolve("yuku")],
-    target: "bun",
-    outdir: `${root}/zig-out/bundle`,
-  });
-  for (const entry of ["yuku", bundle.outputs[0]!.path]) {
-    const output = child(`
-      process.dlopen = () => {
-        throw new Error("native addons are not supported here");
-      };
-      const { parse } = await import(${JSON.stringify(entry)});
-      const file = parse("let é = 1;", { analyze: true });
-      console.log(JSON.stringify([file.program.body[0].end, file.bindings.map((b) => b.name)]));
-    `);
-    expect(JSON.parse(output)).toEqual([10, ["é"]]);
+  checkFallback("yuku", false);
+  checkFallback("yuku", true);
+  for (const minify of [false, true]) {
+    const bundle = await Bun.build({
+      entrypoints: [require.resolve("yuku")],
+      target: "bun",
+      minify,
+      outdir: `${root}/zig-out/bundle`,
+    });
+    const output = bundle.outputs[0]!;
+    // Including the original base64 payload would make the bundle larger than the wasm.
+    expect(output.size).toBeLessThan(Bun.file(new URL("wasm/yuku.wasm", packages)).size);
+    checkFallback(output.path, false);
+    checkFallback(output.path, true);
   }
 });
 

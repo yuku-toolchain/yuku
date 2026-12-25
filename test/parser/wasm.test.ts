@@ -29,6 +29,12 @@ test("each runtime loads the wasm in the form it allows", () => {
   expect(loader).not.toContain("new WebAssembly.Module");
 });
 
+test("the compressed Bun fallback expands to the shipped module", () => {
+  const compressed = Buffer.from(require("../../npm/yuku/dist/wasm/compressed.js").default, "base64");
+  expect(compressed.length).toBeLessThan(shipped.length);
+  expect(shipped.equals(Bun.zstdDecompressSync(compressed))).toBe(true);
+});
+
 test("the JavaScript base64 decoder matches Buffer", () => {
   for (let length = 0; length <= 64; length++) {
     const bytes = Buffer.from(Array.from({ length }, (_, i) => (i * 167 + length * 31) & 255));
