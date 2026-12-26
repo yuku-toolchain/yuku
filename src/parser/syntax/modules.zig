@@ -320,6 +320,9 @@ fn parseExportDefaultDeclaration(parser: *Parser, start: u32) Error!?ast.NodeInd
 
     var is_expression = false;
     const declaration = try blk: {
+        if (comptime dialect.has(.declaration)) {
+            if (try dialect.at(.declaration, parser, .{})) |claimed| break :blk claimed;
+        }
         if (tag == .function) {
             break :blk functions.parseFunction(parser, .{ .is_default_export = true }, null);
         }
@@ -448,6 +451,13 @@ fn parseExportNamedFromClause(
 fn parseExportWithDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex {
     const is_ts = parser.tree.isTs();
     const missing_declaration = "Expected a declaration after 'export'";
+
+    if (comptime dialect.has(.declaration)) {
+        if (try dialect.at(.declaration, parser, .{})) |claimed| {
+            const declaration = claimed orelse return null;
+            return try addExportNamedDeclaration(parser, start, declaration, .value);
+        }
+    }
 
     if (is_ts and ts.isStartOfTsDeclaration(parser)) {
         const declaration = try ts.parseTsDeclaration(parser) orelse return null;

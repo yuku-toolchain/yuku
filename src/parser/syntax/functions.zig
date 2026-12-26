@@ -235,19 +235,7 @@ fn parseFormalParameter(
         .{ .help = "Use an identifier, then destructure it in the constructor body" },
     );
 
-    if (is_ts) {
-        if (try parser.eat(.question) orelse return null) {
-            ts.markPatternOptional(parser, pattern, parser.prev_token_end);
-        }
-        pattern = try ts.parsePatternTypeAnnotation(parser, pattern) orelse return null;
-    }
-
-    if (try parser.eat(.assign) orelse return null) {
-        const default_value = try expressions.parseAssignment(parser) orelse return null;
-        pattern = try parser.finish(parser.tree.span(pattern).start, .{
-            .assignment_pattern = .{ .left = pattern, .right = default_value },
-        });
-    }
+    pattern = try finishParameterPattern(parser, pattern) orelse return null;
 
     if (is_property) return try parser.finish(start, .{ .ts_parameter_property = .{
         .decorators = decorators,
@@ -263,6 +251,28 @@ fn parseFormalParameter(
         .{ .formal_parameter = .{ .pattern = pattern } },
         parser.tree.span(pattern),
     );
+}
+
+/// Reads the `?`, type annotation, and default value after a parameter's pattern.
+pub inline fn finishParameterPattern(
+    parser: *Parser,
+    pattern: ast.NodeIndex,
+) Error!?ast.NodeIndex {
+    var parameter = pattern;
+    if (parser.tree.isTs()) {
+        if (try parser.eat(.question) orelse return null) {
+            ts.markPatternOptional(parser, parameter, parser.prev_token_end);
+        }
+        parameter = try ts.parsePatternTypeAnnotation(parser, parameter) orelse return null;
+    }
+
+    if (try parser.eat(.assign) orelse return null) {
+        const default_value = try expressions.parseAssignment(parser) orelse return null;
+        parameter = try parser.finish(parser.tree.span(parameter).start, .{
+            .assignment_pattern = .{ .left = parameter, .right = default_value },
+        });
+    }
+    return parameter;
 }
 
 pub fn checkAccessorArity(parser: *Parser, kind: anytype, params: ast.NodeIndex) Error!bool {

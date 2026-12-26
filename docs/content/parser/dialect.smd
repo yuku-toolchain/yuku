@@ -96,6 +96,8 @@ A position is where the parser asks your dialect first, through the `pub fn` of 
 | Position           | Asked at                                                                                    |
 | ------------------ | ------------------------------------------------------------------------------------------- |
 | `statement`        | The start of every statement                                                                |
+| `declaration`      | Where a declaration can start: in a statement list, and after `export` or `export default`  |
+| `type`             | The start of every type, at the operand of any type operator                                |
 | `expression`       | The start of every operand, before any prefix operator, and at a `@` after `export default` |
 | `operator`         | After the operand `left`, where an infix or postfix operator could follow                   |
 | `function_body`    | Where a function, method, or arrow function body starts                                     |
@@ -106,6 +108,8 @@ A position is where the parser asks your dialect first, through the `pub fn` of 
 
 ```zig
 pub fn statement(p: *dialect.Parser) dialect.Error!dialect.Claim
+pub fn declaration(p: *dialect.Parser) dialect.Error!dialect.Claim
+pub fn @"type"(p: *dialect.Parser) dialect.Error!dialect.Claim
 pub fn expression(p: *dialect.Parser) dialect.Error!dialect.Claim
 pub fn operator(p: *dialect.Parser, left: ast.NodeIndex, precedence: u8) dialect.Error!dialect.Claim
 pub fn function_body(p: *dialect.Parser) dialect.Error!dialect.Claim
@@ -126,32 +130,44 @@ pub fn module_specifier(p: *dialect.Parser) dialect.Error!dialect.Claim
 - Decline anything the standard grammar accepts, unless you mean to read it differently.
 - `operator` receives the lowest `precedence` that continues the current expression. Answer `.end` when your operator binds more loosely, as the example does.
 - `function_body` allows `return` and a directive prologue inside.
+- `declaration` comes after `statement` in a statement list. A node it answers there or after `export` is a declaration, which a [`function`](#nodes) shape also binds and exports.
+- `declaration` is also asked where only a single statement may stand, as in `if (a) …`. The parser reports the node it answers there, so your dialect does not have to.
 - A `jsx_child` node starts at `offset` and ends on its last token, which stays current. `parent` is the opening element or fragment. Call `seek(offset)` first when the child starts with tokens.
 
 ### [The parser]($section.id('the-parser'))
 
-| `*dialect.Parser`                | Does                                                                                                       |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `token()`                        | The current `ast.Token`                                                                                    |
-| `advance()`                      | Moves to the next token, or returns `false` after a lexical error                                          |
-| `expect(tag, message)`           | Consumes a token of `tag`, or reports `message` and returns `false`                                        |
-| `tokenAt(offset)`                | The token at or after a byte offset, without moving                                                        |
-| `seek(offset)`                   | Makes the token at a byte offset current, at or after the current one                                      |
-| `semicolon(end)`                 | Ends a statement, with `;` or where one is inserted, returning its end, or null after a diagnostic         |
-| `report(span, message)`          | Reports an error                                                                                           |
-| `parseStatement()`               | Parses a statement                                                                                         |
-| `parseExpression(precedence)`    | Parses an expression binding at `precedence` or tighter, `ast.Precedence.Lowest` for a whole one           |
-| `parseBindingPattern()`          | Parses an identifier, array, or object pattern, with its type annotation                                   |
-| `toPattern(expression, context)` | Turns an expression into the `.binding` or `.assignable` pattern it is written as, as `[a, b] = c` does    |
-| `parseJsxExpressionContainer()`  | Parses the `{ expression }` at the current `{` in a tag                                                    |
-| `parseJsxElement()`              | Parses the element or fragment at the current `<`, leaving its last `>` current                            |
-| `addNode(kind, children, span)`  | Adds one of your [nodes](#nodes)                                                                           |
-| `list()`                         | A `dialect.List` that collects children of unknown count                                                   |
-| `addJsxText(span)`               | Adds the source text in a non-empty `span` as JSX text                                                     |
-| `recordComment(type, span)`      | Records a comment where the standard grammar reads none, in source order                                   |
-| `canAwait()`                     | Whether `await` is an operator here, in an async function or a module's top level                          |
-| `endDirectivePrologue()`         | Ends the directive prologue of a `function_body`, at its first part that is no statement                   |
-| `tree()`                         | The `ast.Tree`, to read nodes and [build](/parser/ast/#building-and-editing) standard ones                 |
+| `*dialect.Parser`                 | Does                                                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `token()`                         | The current `ast.Token`                                                                                 |
+| `advance()`                       | Moves to the next token, or returns `false` after a lexical error                                       |
+| `expect(tag, message)`            | Consumes a token of `tag`, or reports `message` and returns `false`                                     |
+| `tokenAt(offset)`                 | The token at or after a byte offset, without moving                                                     |
+| `seek(offset)`                    | Makes the token at a byte offset current, at or after the current one                                   |
+| `semicolon(end)`                  | Ends a statement, with `;` or where one is inserted, returning its end, or null after a diagnostic      |
+| `report(span, message)`           | Reports an error                                                                                        |
+| `parseStatement()`                | Parses a statement                                                                                      |
+| `parseExpression(precedence)`     | Parses an expression binding at `precedence` or tighter, `ast.Precedence.Lowest` for a whole one        |
+| `parseBindingPattern()`           | Parses an identifier, array, or object pattern, with its type annotation                                |
+| `parseBindingIdentifier()`        | Parses an identifier that declares a name                                                               |
+| `parseParameter()`                | Parses a parameter's pattern, with its `?`, type annotation, and default value                          |
+| `parseRestParameter()`            | Parses the rest parameter at the current `...`, with its type annotation                                |
+| `enterFunction(async, generator)` | Sets what `await` and `yield` are from a function's parameters on, returning the context around it      |
+| `leaveFunction(context)`          | Goes back to the context `enterFunction` returned                                                       |
+| `parseFunctionBody()`             | Parses a function's body, a block or your `function_body`                                               |
+| `parseName()`                     | Parses an identifier name, which may be a reserved word, or a string                                    |
+| `parseTypeOperand()`              | Parses a type as tight as the operand of `keyof`, or tighter                                            |
+| `parseTypeParameters()`           | Parses the type parameters at the current `<`, or answers `.null` without one                           |
+| `inExtendsType()`                 | Whether a `?` after this type belongs to a conditional type, as after the `B` of `A extends B ? C : D`  |
+| `toPattern(expression, context)`  | Turns an expression into the `.binding` or `.assignable` pattern it is written as, as `[a, b] = c` does |
+| `parseJsxExpressionContainer()`   | Parses the `{ expression }` at the current `{` in a tag                                                 |
+| `parseJsxElement()`               | Parses the element or fragment at the current `<`, leaving its last `>` current                         |
+| `addNode(kind, children, span)`   | Adds one of your [nodes](#nodes)                                                                        |
+| `list()`                          | A `dialect.List` that collects children of unknown count                                                |
+| `addJsxText(span)`                | Adds the source text in a non-empty `span` as JSX text                                                  |
+| `recordComment(type, span)`       | Records a comment where the standard grammar reads none, in source order                                |
+| `canAwait()`                      | Whether `await` is an operator here, in an async function or a module's top level                       |
+| `endDirectivePrologue()`          | Ends the directive prologue of a `function_body`, at its first part that is no statement                |
+| `tree()`                          | The `ast.Tree`, to read nodes and [build](/parser/ast/#building-and-editing) standard ones              |
 
 A parse call returns `null` after it reports a diagnostic, and then you answer `.failed`.
 
@@ -195,9 +211,12 @@ pub const Node = enum {
 | `catch_bindings`   | `false` | Each binding identifier inside declares a catch parameter                         |
 | `iteration`        | `false` | The node is a loop, which `break` and `continue` end or skip                      |
 | `switch`           | `false` | The node is a switch, which `break` ends                                          |
+| `function`         | `false` | The node is a function declaration, its name first and its body last               |
+| `type_operator`    | `false` | The node is a type that binds as `keyof` does                                     |
+| `names_values`     | `false` | The names the node holds as types can also be of values                           |
 | `text`             | `false` | The node is the source text of its span, which it prints and is in JavaScript     |
 
-`addNode` takes children in `fields` order, `.null` for an absent one, inside `span`. In the tree, the node is an `ast.Dialect`, its `kind` a `dialect.Kind` and its `children` a range for `tree.extra`. In JavaScript it is a plain object of its `type`, `start`, `end`, `properties`, and fields, so `each (item of list) { ... }` is `{ type: "EachStatement", start, end, item, list, body: [...] }`, and a text node is a string.
+`addNode` takes children in `fields` order, `.null` for an absent one, inside `span`. A `function` declares its name around it, and each binding identifier between its name and its body as a parameter. In the tree, the node is an `ast.Dialect`, its `kind` a `dialect.Kind` and its `children` a range for `tree.extra`. In JavaScript it is a plain object of its `type`, `start`, `end`, `properties`, and fields, so `each (item of list) { ... }` is `{ type: "EachStatement", start, end, item, list, body: [...] }`, and a text node is a string.
 
 ### [Printing]($section.id('printing'))
 
@@ -205,13 +224,16 @@ pub const Node = enum {
 pub fn print(w: *dialect.Printer, kind: Node, children: []const ast.NodeIndex) void
 ```
 
-| `*dialect.Printer` | Does                                             |
-| ------------------ | ------------------------------------------------ |
-| `write(code)`      | Writes code, with a space before it where needed |
-| `space()`          | Writes a space in the pretty format              |
-| `node(index)`      | Prints any node, standard or yours               |
-| `block(items)`     | Prints a list of statements between braces       |
-| `tree()`           | The tree, to read nodes                          |
+| `*dialect.Printer`   | Does                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| `write(code)`        | Writes code, with a space before it where needed                                        |
+| `space()`            | Writes a space in the pretty format                                                     |
+| `node(index)`        | Prints any node, standard or yours                                                      |
+| `block(items)`       | Prints a list of statements between braces                                              |
+| `list(items)`        | Prints a list of nodes separated by commas                                              |
+| `typeOperand(index)` | Prints a space and the operand of a `type_operator`, in parentheses where it needs them |
+| `inExtendsType()`    | Whether a `?` after this type would belong to a conditional type                        |
+| `tree()`             | The tree, to read nodes                                                                 |
 
 Text nodes print themselves. Without `print`, codegen reports a diagnostic for each of your other nodes.
 

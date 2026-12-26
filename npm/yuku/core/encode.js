@@ -333,9 +333,17 @@ function _dialectNode(n, kind, d) {
   if (_objects !== null) _objects[i] = n;
   return i;
 }
+// an identifier built in JavaScript declares a name where it has a type or a `?`
+function _contextOf(n) {
+  const context = _dialect.contexts.get(n);
+  if (context !== undefined) return context;
+  const name = n.type === "AssignmentPattern" ? n.left : n;
+  return name != null && name.type === "Identifier" &&
+    (name.typeAnnotation != null || name.optional === true) ? BINDING : ANY;
+}
 function _part(n, key, v, d) {
   if (v === null || v === undefined) return -1;
-  if (typeof v === "object") return _node(v, _dialect.bindings.has(v) ? BINDING : ANY, d + 1);
+  if (typeof v === "object") return _node(v, _contextOf(v), d + 1);
   if (typeof v !== "string" || _dialect.text < 0) return _wrong(n, key, v);
   return _writeDialect(_dialect.text, 0, 0, v);
 }

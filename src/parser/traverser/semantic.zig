@@ -1,5 +1,6 @@
 const std = @import("std");
 const ast = @import("../ast.zig");
+const dialect = @import("../dialect.zig");
 const wk = @import("walk.zig");
 const sc = @import("../semantic/scope.zig");
 const bi = @import("../semantic/binder.zig");
@@ -198,9 +199,24 @@ fn refPosition(
         if (!in_type_position) return .{};
         // an expression in a type sits in a computed key
         if (tree.data(parent).isExpression()) continue;
+        if (comptime dialect.has(.type)) {
+            if (namesValue(tree, parent, above)) return .{ .space = .any, .type_position = true };
+        }
         return .{ .space = if (qualified_left) .namespace else .type, .type_position = true };
     }
     return .{};
+}
+
+// whether a dialect's node holds a type reference that can name a value
+fn namesValue(tree: *const ast.Tree, reference: ast.NodeIndex, around: anytype) bool {
+    if (tree.data(reference) != .ts_type_reference) return false;
+    var above = around;
+    while (above.next()) |node| switch (tree.data(node)) {
+        .ts_parenthesized_type, .ts_union_type => {},
+        .dialect => |parent| return dialect.shape(parent.kind).names_values,
+        else => return false,
+    };
+    return false;
 }
 
 // https://tc39.es/ecma262/#sec-static-semantics-assignmenttargettype

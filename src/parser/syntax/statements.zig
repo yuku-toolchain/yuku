@@ -26,6 +26,9 @@ pub fn parseStatement(parser: *Parser, body: Parser.BodyKind) Error!?ast.NodeInd
     if (comptime dialect.has(.statement)) {
         if (try dialect.at(.statement, parser, .{})) |statement| return statement;
     }
+    if (comptime dialect.has(.declaration)) {
+        if (try dialect.at(.declaration, parser, .{})) |declaration| return declaration;
+    }
 
     if (parser.at(.identifier)) return parseExpressionOrLabeledStatementOrDirective(parser);
 
@@ -80,6 +83,18 @@ pub fn parseStatement(parser: *Parser, body: Parser.BodyKind) Error!?ast.NodeInd
 }
 
 pub fn parseSingleStatement(parser: *Parser) Error!?ast.NodeIndex {
+    if (comptime dialect.has(.declaration)) {
+        if (try dialect.at(.declaration, parser, .{})) |claimed| {
+            const declaration = claimed orelse return null;
+            try parser.report(
+                parser.tree.span(declaration),
+                "This declaration can only be at the top level or inside a block",
+                .{ .help = "Wrap the declaration in a block" },
+            );
+            return declaration;
+        }
+    }
+
     const statement = try parseStatement(parser, .other) orelse return null;
     const tree = &parser.tree;
     const span = tree.span(statement);

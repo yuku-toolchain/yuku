@@ -7,6 +7,8 @@ const core = @import("parser.zig");
 const grammar = @import("grammar.zig");
 const statements = @import("syntax/statements.zig");
 const expressions = @import("syntax/expressions.zig");
+const functions = @import("syntax/functions.zig");
+const literals = @import("syntax/literals.zig");
 const patterns = @import("syntax/patterns.zig");
 const ts = @import("syntax/ts/types.zig");
 const jsx = @import("syntax/jsx/root.zig");
@@ -17,6 +19,7 @@ const Allocator = std.mem.Allocator;
 
 pub const Error = core.Error;
 pub const PatternContext = grammar.PatternContext;
+pub const Context = core.Context;
 pub const Printer = @import("codegen/printer.zig").DialectPrinter;
 
 /// Collects children of unknown count, to `deinit` before an enclosing list continues.
@@ -25,6 +28,8 @@ pub const List = core.Parser.List;
 /// Where the parser asks the dialect first, through its `pub fn` of the same name.
 pub const Position = enum {
     statement,
+    declaration,
+    type,
     expression,
     operator,
     function_body,
@@ -62,6 +67,13 @@ pub const Shape = struct {
     iteration: bool = false,
     /// A switch, which `break` inside ends.
     @"switch": bool = false,
+    /// A function declaration, its first field its name and its last its body. The name declares
+    /// the function around it, and the binding identifiers between the two declare its parameters.
+    function: bool = false,
+    /// A type operator, which binds as `keyof` does.
+    type_operator: bool = false,
+    /// The names it holds as types, or as members of a union, can also be of values.
+    names_values: bool = false,
     /// Text, which prints and decodes in JavaScript as the source text of its span.
     text: bool = false,
 };
@@ -82,6 +94,13 @@ pub inline fn has(comptime position: Position) bool {
 pub fn shape(kind: Kind) Shape {
     if (comptime @hasDecl(Bound, "Node")) return kind.shape();
     unreachable;
+}
+
+/// The children of a function declaration of the dialect, or `null` for any other node. The first
+/// is its name, the last its body, and those between hold its parameters.
+pub fn functionParts(tree: *const ast.Tree, node: NodeIndex) ?[]const NodeIndex {
+    const data = tree.data(node);
+    return if (data.isDialectFunction()) tree.extra(data.dialect.children) else null;
 }
 
 pub inline fn at(
@@ -187,6 +206,64 @@ pub const Parser = struct {
         return ts.parsePatternTypeAnnotation(p.inner, pattern);
     }
 
+    /// An identifier that declares a name.
+    pub fn parseBindingIdentifier(p: *const Parser) Error!?NodeIndex {
+        if (!p.token().tag.isIdentifierLike()) {
+            return p.inner.failExpected("Expected an identifier", .{});
+        }
+        return literals.parseBindingIdentifier(p.inner);
+    }
+
+    /// A parameter's pattern, with its `?`, type annotation, and default value.
+    pub fn parseParameter(p: *const Parser) Error!?NodeIndex {
+        const pattern = try patterns.parseBindingPattern(p.inner) orelse return null;
+        return functions.finishParameterPattern(p.inner, pattern);
+    }
+
+    /// A rest parameter at a `...`, with its type annotation.
+    pub fn parseRestParameter(p: *const Parser) Error!?NodeIndex {
+        return patterns.parseBindingRestElement(p.inner);
+    }
+
+    /// Sets what `await` and `yield` are in a function, from its parameters on, returning the
+    /// context around it for `leaveFunction`.
+    pub inline fn enterFunction(p: *const Parser, is_async: bool, is_generator: bool) Context {
+        return p.inner.enterFunction(is_async, is_generator);
+    }
+
+    pub inline fn leaveFunction(p: *const Parser, outer: Context) void {
+        p.inner.leaveFunction(outer);
+    }
+
+    /// A function's body, a block or a `function_body` of the dialect.
+    pub fn parseFunctionBody(p: *const Parser) Error!?NodeIndex {
+        return functions.parseFunctionBody(p.inner, .required);
+    }
+
+    /// An identifier name, which may be a reserved word, or a string.
+    pub fn parseName(p: *const Parser) Error!?NodeIndex {
+        if (p.token().tag == .string_literal) return literals.parseStringLiteral(p.inner);
+        return literals.parseIdentifierName(p.inner);
+    }
+
+    /// A type as tight as the operand of `keyof`, or tighter.
+    pub fn parseTypeOperand(p: *const Parser) Error!?NodeIndex {
+        return ts.parseTypeOperand(p.inner);
+    }
+
+    /// The type parameters at a `<`, or `.null` without one.
+    pub fn parseTypeParameters(p: *const Parser) Error!?NodeIndex {
+        if (!ts.isAngleOpen(p.token().tag) or !p.inner.tree.isTs()) return .null;
+        const parameters = try ts.parseTypeParameters(p.inner);
+        return if (parameters == .null) null else parameters;
+    }
+
+    /// Whether a `?` after this type belongs to a conditional type, as after the `B` of
+    /// `A extends B ? C : D`.
+    pub inline fn inExtendsType(p: *const Parser) bool {
+        return p.inner.ts_context.disallow_conditional_types;
+    }
+
     /// Turns `expression` into the pattern it is written as, reporting what cannot be one.
     pub inline fn toPattern(
         p: *const Parser,
@@ -289,6 +366,9 @@ fn describe() []const u8 {
                 fields = fields ++ (if (j == 0) "" else ",") ++ "\"" ++ name ++ "\"";
             }
             if (node.text and node.fields.len > 0) @compileError("a dialect text node has no fields");
+            if (node.function and (node.fields.len < 2 or list == 0 or list == node.fields.len - 1)) {
+                @compileError("a dialect function has its name first and its body last");
+            }
             json = json ++ (if (i == 0) "" else ",") ++ std.fmt.comptimePrint(
                 "{{\"type\":\"{s}\",\"fields\":[{s}],\"list\":{d},\"properties\":{s},\"text\":{}}}",
                 .{ node.type, fields, list, node.properties, node.text },

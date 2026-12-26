@@ -199,14 +199,19 @@ pub const ScopeTracker = struct {
             },
             .function_body => {
                 if (parent == .null) return;
-                const params = switch (self.tree.data(parent)) {
-                    inline .function, .arrow_function_expression => |f| f.params,
-                    else => return,
+                const has_expression = switch (self.tree.data(parent)) {
+                    inline .function,
+                    .arrow_function_expression,
+                    => |f| static_semantics.containsExpression(self.tree, f.params),
+                    else => for (dialect.functionParts(self.tree, parent) orelse return) |part| {
+                        if (part == index) break false;
+                        if (static_semantics.containsExpression(self.tree, part)) break true;
+                    } else false,
                 };
                 const enclosing = self.current;
                 try self.pushScope(.function_body, index, false);
                 // a separate var environment exists only with parameter expressions (10.2.11)
-                if (!static_semantics.containsExpression(self.tree, params)) {
+                if (!has_expression) {
                     const hoist_target = self.get(enclosing).hoist_target;
                     self.scopes.items[@backingInt(self.current)].hoist_target = hoist_target;
                 }
@@ -249,8 +254,15 @@ pub const ScopeTracker = struct {
                 const on_class = parent != .null and self.tree.data(parent) == .class;
                 self.current = self.decoratorScope(on_class);
             },
-            .dialect => if (dialect.shape(data.dialect.kind).block_scope) {
-                try self.pushScope(.block, index, false);
+            .dialect => {
+                const shape = dialect.shape(data.dialect.kind);
+                if (shape.function) {
+                    const parts = self.tree.extra(data.dialect.children);
+                    const strict = self.isStrictFunction(parts[parts.len - 1]);
+                    try self.pushScope(.function, index, strict);
+                } else if (shape.block_scope) {
+                    try self.pushScope(.block, index, false);
+                }
             },
             else => if (comptime opens_block.contains(tag)) {
                 try self.pushScope(.block, index, false);
