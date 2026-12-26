@@ -151,6 +151,20 @@ test("only runtimes with the node condition load an addon, each from its own pac
   }
 });
 
+test("only encoding a tree loads the encoder on Bun", () => {
+  const output = child(`
+    const { parse, print } = await import("yuku");
+    const path = require.resolve("./npm/yuku/dist/encoder/index.js");
+    const file = parse("let x;", { analyze: true });
+    file.bindings;
+    print(file);
+    const before = path in require.cache;
+    file.reanalyze();
+    console.log(JSON.stringify([before, path in require.cache, file.bindings[0].name]));
+  `);
+  expect(JSON.parse(output)).toEqual([false, true, "x"]);
+});
+
 test("the package parses with WebAssembly where no addon loads, bundled or not", async () => {
   const bundle = await Bun.build({
     entrypoints: [require.resolve("yuku")],
@@ -162,8 +176,10 @@ test("the package parses with WebAssembly where no addon loads, bundled or not",
       process.dlopen = () => {
         throw new Error("native addons are not supported here");
       };
-      const { parse } = await import(${JSON.stringify(entry)});
+      const { parse, print } = await import(${JSON.stringify(entry)});
       const file = parse("let é = 1;", { analyze: true });
+      print(file.program);
+      file.reanalyze();
       console.log(JSON.stringify([file.program.body[0].end, file.bindings.map((b) => b.name)]));
     `);
     expect(JSON.parse(output)).toEqual([10, ["é"]]);

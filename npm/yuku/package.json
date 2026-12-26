@@ -25,6 +25,10 @@
     "./package.json": "./package.json"
   },
   "imports": {
+    "#encode": {
+      "bun": "./dist/encoder/bun.js",
+      "default": "./dist/encoder/index.js"
+    },
     "#native": {
       "node": "./dist/native/addons.js",
       "default": "./dist/native/none.js"

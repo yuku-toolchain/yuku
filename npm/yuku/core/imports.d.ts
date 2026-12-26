@@ -1,3 +1,7 @@
+declare module "#encode" {
+  export const encode: typeof import("./encode").encode;
+}
+
 declare module "#native" {
   export const addons: import("./core").CoreOptions["addons"];
 }

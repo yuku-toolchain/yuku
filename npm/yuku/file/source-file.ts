@@ -1,7 +1,7 @@
 import { slotOf, walk } from "../ast/walk";
 import type { Core, Dialect } from "../core/core";
 import { decode, type Decoded, type EncodedNodes, type Semantic } from "../core/decode";
-import { encode } from "../core/encode";
+import { encode } from "#encode";
 import { isTs, parseFlags, shippedCore, sourceText, treeFlags } from "../core/read";
 import type {
   Comment,

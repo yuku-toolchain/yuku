@@ -1,7 +1,7 @@
 import { assertNode } from "../ast/walk";
 import type { Core } from "../core/core";
 import { decodeDiagnostics } from "../core/decode";
-import { encode } from "../core/encode";
+import { encode } from "#encode";
 import { isTs, shippedCore, treeFlags } from "../core/read";
 import { SourceFile } from "../file/source-file";
 import type { Diagnostic, Node } from "../types";
