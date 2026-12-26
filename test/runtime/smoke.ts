@@ -30,6 +30,16 @@ assert.equal(fallback.rootScope.find("count")?.references.length, 1);
 assert.deepEqual(file.diagnostics, []);
 assert.equal(print(file).code, "const answer: number = 42;\nlet count = 0;\ncount++;");
 
+for (const backend of [undefined, core]) {
+  const nested = "{".repeat(300) + "x;" + "}".repeat(300);
+  const deep = parse(nested, { core: backend, maxDepth: 512, analyze: true });
+  assert.equal(deep.references[0]?.name, "x");
+  assert.equal(parse(nested, { core: backend }).diagnostics.length, 1);
+  const limit = parse("(".repeat(70000), { core: backend, maxDepth: 65535 });
+  assert.equal(limit.diagnostics[0]?.message, "Code is nested too deeply to parse");
+  assert.equal(parse("x;", { core: backend }).program.body.length, 1);
+}
+
 let identifiers = 0;
 walk(file.program, {
   Identifier() {

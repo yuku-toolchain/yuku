@@ -1,5 +1,5 @@
 import { slotOf, walk } from "../ast/walk";
-import type { Core, Dialect } from "../core/core";
+import { type Core, type Dialect, raisedDepth } from "../core/core";
 import { decode, type Decoded, type EncodedNodes, type Semantic } from "../core/decode";
 import { encode } from "../core/encode";
 import { isTs, parseFlags, shippedCore, sourceText, treeFlags } from "../core/read";
@@ -41,6 +41,8 @@ export interface FileOptions {
   semanticErrors?: boolean;
   /** Attach each comment to its node's `comments`. @default false */
   attachComments?: boolean;
+  /** Maximum parser nesting in levels, from 1 to 65535. Stack limits can stop it sooner. @default 256 */
+  maxDepth?: number;
   /** Collect `tokens`. @default false */
   tokens?: boolean;
 }
@@ -304,6 +306,9 @@ export class SourceFile {
 
   /** @internal */
   _printSource(options: number): ArrayBuffer | null {
+    // An elevated limit can hit a different stack budget on a second parse.
+    // Print the tree we actually got, even when the caller hasn't read it yet.
+    if (raisedDepth(this.flags)) return null;
     if (!this.syntax.untouched() || !isWellFormed(this.source)) return null;
     return this._core.backend().run("printSource", this.source, this.flags, options);
   }

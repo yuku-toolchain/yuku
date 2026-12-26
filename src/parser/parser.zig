@@ -60,6 +60,7 @@ pub const Parser = struct {
     source: []const u8,
     options: Options,
     depth: u32 = 0,
+    stack_floor: usize = 0,
     lexer: lexer.Lexer,
     diagnostics: std.ArrayList(ast.Diagnostic) = .empty,
     tokens: std.ArrayList(Token) = .empty,
@@ -200,6 +201,8 @@ pub const Parser = struct {
 
     pub inline fn descend(self: *Parser) Error!void {
         if (self.depth == self.options.max_depth) return error.NestedTooDeeply;
+        if (self.depth >= (Options{}).max_depth and @frameAddress() < self.stack_floor)
+            return error.NestedTooDeeply;
         self.depth += 1;
     }
 
@@ -674,7 +677,10 @@ pub fn parse(
     options: Options,
 ) std.mem.Allocator.Error!ast.Tree {
     if (source.len >= std.math.maxInt(u32)) return error.OutOfMemory;
+    // Keep headroom on the 4 MiB WebAssembly stack and the 32 MiB native worker stack.
+    const budget = if (@import("builtin").cpu.arch.isWasm()) 3 else 24;
     var parser: Parser = .{
+        .stack_floor = @frameAddress() -| (budget * 1024 * 1024),
         .tree = ast.Tree.init(child_allocator, source),
         .source = source,
         .options = options,

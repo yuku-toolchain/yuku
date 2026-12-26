@@ -15,6 +15,7 @@ const attach_comments = 1 << 7;
 const tokens = 1 << 8;
 pub const utf16 = 1 << 9;
 const dialect = 1 << 10;
+const max_depth_shift = 11;
 
 const print_minify = 1 << 1;
 const print_compact = 1 << 2;
@@ -24,7 +25,7 @@ const print_comments_shift = 6;
 const print_indent_shift = 9;
 
 pub fn parse(gpa: Allocator, source: []const u8, flags: u32, output: anytype) ![]u8 {
-    var tree = try parser.parse(gpa, source, try parseOptions(flags));
+    var tree = try parseSource(gpa, source, flags);
     defer tree.deinit();
     if (flags & semantic_errors != 0) try parser.semantic.check(&tree);
 
@@ -39,7 +40,7 @@ pub fn parse(gpa: Allocator, source: []const u8, flags: u32, output: anytype) ![
 }
 
 pub fn analyze(gpa: Allocator, source: []const u8, flags: u32, output: anytype) ![]u8 {
-    var tree = try parser.parse(gpa, source, try parseOptions(flags));
+    var tree = try parseSource(gpa, source, flags);
     defer tree.deinit();
     const sem = try parser.semantic.analyze(&tree, .{ .check = flags & semantic_errors != 0 });
     return serializeModel(gpa, &tree, &sem, .{ .nodes = true }, output);
@@ -52,7 +53,7 @@ pub fn printSource(
     options: u32,
     output: anytype,
 ) ![]u8 {
-    var tree = try parser.parse(gpa, source, try parseOptions(flags));
+    var tree = try parseSource(gpa, source, flags);
     defer tree.deinit();
     return serializePrinted(gpa, &tree, options, output);
 }
@@ -125,8 +126,64 @@ fn serializeModel(
     return out;
 }
 
+fn parseSource(gpa: Allocator, source: []const u8, flags: u32) !Tree {
+    const options = try parseOptions(flags);
+    if (@import("builtin").cpu.arch.isWasm() or options.max_depth <= (parser.Options{}).max_depth)
+        return parser.parse(gpa, source, options);
+
+    var job: DeepParse = .{ .gpa = gpa, .source = source, .options = options };
+    return job.parse();
+}
+
+// Never recurse past the default on the host thread. Only the parser runs on
+// the worker. The caller owns the arena and makes all Node-API calls.
+const DeepParse = struct {
+    gpa: Allocator,
+    source: []const u8,
+    options: parser.Options,
+    result: Allocator.Error!Tree = undefined,
+
+    const stack_size = 32 * 1024 * 1024;
+
+    fn parse(self: *DeepParse) Allocator.Error!Tree {
+        if (@import("builtin").os.tag == .windows) {
+            const thread = std.Thread.spawn(.{ .stack_size = stack_size }, run, .{self}) catch
+                return error.OutOfMemory;
+            thread.join();
+        } else {
+            var attr: std.c.pthread_attr_t = undefined;
+            if (pthread_attr_init(&attr) != 0) return error.OutOfMemory;
+            defer _ = pthread_attr_destroy(&attr);
+            if (pthread_attr_setstacksize(&attr, stack_size) != 0) return error.OutOfMemory;
+            var thread: std.c.pthread_t = undefined;
+            if (pthread_create(&thread, &attr, start, self) != 0) return error.OutOfMemory;
+            if (pthread_join(thread, null) != 0) unreachable;
+        }
+        return self.result;
+    }
+
+    fn run(self: *DeepParse) void {
+        self.result = parser.parse(self.gpa, self.source, self.options);
+    }
+
+    fn start(self: *DeepParse) callconv(.c) ?*anyopaque {
+        self.run();
+        return null;
+    }
+
+    // Resolve pthreads from the host like Node-API. The same Linux addon
+    // runs under glibc and musl and does not link a libc of its own.
+    extern fn pthread_attr_init(*std.c.pthread_attr_t) c_int;
+    extern fn pthread_attr_destroy(*std.c.pthread_attr_t) c_int;
+    extern fn pthread_attr_setstacksize(*std.c.pthread_attr_t, usize) c_int;
+    extern fn pthread_create(*std.c.pthread_t, *const std.c.pthread_attr_t, *const @TypeOf(start), *DeepParse) c_int;
+    extern fn pthread_join(std.c.pthread_t, ?*?*anyopaque) c_int;
+};
+
 fn parseOptions(flags: u32) error{InvalidTree}!parser.Options {
+    const depth: u16 = @truncate(flags >> max_depth_shift);
     return .{
+        .max_depth = if (depth == 0) (parser.Options{}).max_depth else depth,
         .source_type = try enumOf(parser.ast.SourceType, flags & source_type_mask),
         .lang = try enumOf(parser.ast.Lang, (flags >> lang_shift) & 0b111),
         .preserve_parens = flags & preserve_parens != 0,

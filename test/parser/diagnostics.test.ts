@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Core, parse, type ParseOptions } from "yuku";
+import { Core, parse, print, Project, type ParseOptions } from "yuku";
 
 const script: ParseOptions = { sourceType: "script" };
 
@@ -187,11 +187,57 @@ describe("nesting", () => {
     expect(parse(source, { lang, core: wasm }).diagnostics).toEqual(native.diagnostics);
   });
 
+  const parens = (n: number) => `${"(".repeat(n)}1${")".repeat(n)}`;
+
   test("code nests 256 levels", () => {
-    const parens = (n: number) => `${"(".repeat(n)}1${")".repeat(n)}`;
     expect(parse(parens(254)).diagnostics).toEqual([]);
     expect(parse(parens(255)).diagnostics.map((d) => d.message)).toEqual([message]);
   });
+
+  test("maxDepth accepts integers from 1 to 65535", () => {
+    for (const maxDepth of [0, -1, 1.5, NaN, Infinity, 65536, 2 ** 32 + 1]) {
+      expect(() => parse("x", { maxDepth })).toThrow(RangeError);
+    }
+    // @ts-expect-error a string must not be coerced to a number
+    expect(() => parse("x", { maxDepth: "300" })).toThrow(RangeError);
+    expect(parse(";", { maxDepth: 1 }).diagnostics).toEqual([]);
+  });
+
+  for (const core of [undefined, wasm]) {
+    describe(core ? "WebAssembly" : "default core", () => {
+      test("maxDepth applies per parse, including analysis and printing", () => {
+        for (const maxDepth of [16, 256, 512]) {
+          const source = parens(maxDepth - 2);
+          const file = parse(source, { core, maxDepth });
+          expect(print(file).code).toBe(source + ";");
+          expect(file.diagnostics).toEqual([]);
+          const deeper = parse(parens(maxDepth - 1), { core, maxDepth, analyze: true });
+          expect(deeper.program.body).toEqual([]);
+          expect(deeper.diagnostics.map((d) => d.message)).toEqual([message]);
+        }
+        expect(parse(parens(255), { core }).diagnostics.map((d) => d.message)).toEqual([message]);
+      });
+
+      test("a project can raise the limit for one file", () => {
+        const project = new Project({ core });
+        const source = "{".repeat(300) + "value;" + "}".repeat(300);
+        const file = project.set("a.js", source, { maxDepth: 512, tokens: true });
+        expect(file.diagnostics).toEqual([]);
+        expect(file.references.map((r) => r.name)).toEqual(["value"]);
+        expect(file.tokens.text(300)).toBe("value");
+        expect(project.set("b.js", source).diagnostics.map((d) => d.message)).toEqual([message]);
+      });
+
+      test("a large maxDepth still stops safely and leaves the core usable", () => {
+        const options = { core, maxDepth: 65535, analyze: true, tokens: true };
+        const file = parse(parens(70000), options);
+        expect(file.diagnostics.map((d) => d.message)).toEqual([message]);
+        expect(file.program.body).toEqual([]);
+        expect(file.tokens.length).toBe(0);
+        expect(parse("x;", options).references[0]?.name).toBe("x");
+      });
+    });
+  }
 
   test("a speculation cannot read code too deep for it another way", () => {
     const nest = (n: number) => `${"(".repeat(n)}f<A<A>>(1)${")".repeat(n)}`;

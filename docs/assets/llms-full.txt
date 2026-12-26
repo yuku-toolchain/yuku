@@ -124,6 +124,17 @@ The parser recovers from errors, so a file with diagnostics still has a program.
 | `tokens`         | `false`                                             | Collect `file.tokens`                                                 |
 | `analyze`        | `false`                                             | Build the [semantic model](https://yuku.fyi/javascript/semantic/)                     |
 | `semanticErrors` | `false`                                             | Also report the early errors that need scopes, such as redeclarations |
+| `maxDepth`       | `256`                                               | Limit recursive parser nesting, in levels, from 1 to 65535            |
+
+`maxDepth` applies to one call to `parse` or `project.set`. It counts parser levels, so a statement and the expression in it each take a level. A file that exceeds the limit has an empty program and one diagnostic, `Code is nested too deeply to parse`.
+
+```js
+const source = "(".repeat(300) + "x" + ")".repeat(300);
+parse(source).program.body.length;                    // 0
+parse(source, { maxDepth: 512 }).program.body.length; // 1
+```
+
+A higher limit lets generated code nest more deeply. The native addon parses on a separate stack for limits above 256. WebAssembly uses its own stack and the host's call stack. Either build can stop sooner with the same diagnostic if the stack runs low. The printer has its own limit.
 
 A file holds what it was parsed with, so reading `file.tokens` or the model of a file parsed without them throws, until [`reanalyze()`](https://yuku.fyi/javascript/semantic/#after-edits) builds the model.
 

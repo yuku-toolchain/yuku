@@ -2,7 +2,7 @@ import type { ParseOptions } from "../file/source-file";
 import type { SourceLang, SourceType } from "../types";
 import { addons } from "#native";
 import shipped from "#wasm";
-import { Core, type Dialect } from "./core";
+import { Core, type Dialect, MAX_DEPTH_SHIFT } from "./core";
 
 const LANGS: Record<string, number> = { js: 0, ts: 1, jsx: 2, tsx: 3, dts: 4 };
 const SOURCE_TYPES: Record<string, number> = { script: 0, module: 1, commonjs: 2 };
@@ -53,6 +53,13 @@ export function parseFlags(
   if (options.attachComments === true) flags |= ATTACH_COMMENTS;
   if (options.tokens === true) flags |= TOKENS;
   if (file !== undefined) flags |= DIALECT;
+  const { maxDepth } = options;
+  if (maxDepth !== undefined) {
+    if (!Number.isInteger(maxDepth) || maxDepth < 1 || maxDepth > 65535) {
+      throw new RangeError("`maxDepth` must be an integer from 1 to 65535");
+    }
+    flags |= maxDepth << MAX_DEPTH_SHIFT;
+  }
   return { lang, sourceType, flags, dialect: file === undefined ? null : dialect };
 }
 

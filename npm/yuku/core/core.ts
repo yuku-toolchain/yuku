@@ -116,6 +116,11 @@ interface Globals {
 }
 
 const UTF16 = 1 << 9;
+export const MAX_DEPTH_SHIFT = 11;
+export function raisedDepth(flags: number): boolean {
+  return (flags >>> MAX_DEPTH_SHIFT) > 256;
+}
+
 const TREE_HEADER_WORDS = 5;
 const BIG_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 0;
 
@@ -199,10 +204,17 @@ function createInstance(module: WebAssembly.Module): Instance {
     grownAt: 0,
     run(entry, source, flags, options) {
       const capacity = source.length * BYTES_PER_UNIT || 1;
-      return invoke(instance, capacity, ({ memory, [entry]: run }, pointer) => {
-        const written = writeSource(memory.buffer, pointer, capacity, source);
-        return run(pointer, written, flags | ENCODING, options);
-      });
+      try {
+        return invoke(instance, capacity, ({ memory, [entry]: run }, pointer) => {
+          const written = writeSource(memory.buffer, pointer, capacity, source);
+          return run(pointer, written, flags | ENCODING, options);
+        });
+      } catch (error) {
+        // The host call stack can run out before the Wasm linear stack. invoke has
+        // replaced the instance. Retry once at the default to get a nesting diagnostic.
+        if (!(error instanceof RangeError) || !raisedDepth(flags)) throw error;
+        return instance.run(entry, source, flags & ((1 << MAX_DEPTH_SHIFT) - 1), options);
+      }
     },
     runTree(entry, { nodes, extras, comments, pool }, source, flags, options) {
       const words = TREE_HEADER_WORDS + nodes.length + extras.length + comments.length;
