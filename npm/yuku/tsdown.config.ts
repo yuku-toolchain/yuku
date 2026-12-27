@@ -14,7 +14,7 @@ export default defineConfig({
   outDir: "dist",
   copy: [
     { from: "core/wasm/bun.js", to: "dist/wasm" },
-    { from: "core/encoder/bun.js", to: "dist/encoder" },
+    { from: "core/encoder/*.js", to: "dist/encoder" },
   ],
   clean: true,
   format: "esm",

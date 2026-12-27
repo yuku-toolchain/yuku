@@ -27,6 +27,9 @@
   "imports": {
     "#encode": {
       "bun": "./dist/encoder/bun.js",
+      "node": {
+        "module-sync": "./dist/encoder/node.js"
+      },
       "default": "./dist/encoder/index.js"
     },
     "#native": {

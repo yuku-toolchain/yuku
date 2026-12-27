@@ -24,6 +24,17 @@ const file = parse(source, { lang: "ts", analyze: true });
 assert.equal(loaded, addon);
 assert.equal(inlineReads(""), addon ? "" : "read\n");
 assert.equal(inlineReads("process.dlopen = () => { throw new Error(); };"), "read\n");
+
+// Only the module-sync loader puts the encoder in the require cache.
+const encoder = yuku.resolve("./dist/encoder/index.js");
+const untouched = parse("let x;", { analyze: true });
+assert.equal(untouched.bindings[0]?.name, "x");
+assert.equal(print(untouched).code, "let x;");
+assert.equal(encoder in yuku.cache, false);
+untouched.reanalyze();
+if (process.features.require_module) assert.equal(encoder in yuku.cache, true);
+assert.equal(untouched.bindings[0]?.name, "x");
+
 const fallback = parse(source, { lang: "ts", analyze: true, core });
 assert.equal(JSON.stringify(fallback.program), JSON.stringify(file.program));
 assert.equal(fallback.rootScope.find("count")?.references.length, 1);
