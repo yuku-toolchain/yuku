@@ -199,9 +199,13 @@ pub const Parser = struct {
         return self.source[span.start..span.end];
     }
 
+    pub inline fn deep(self: *const Parser) bool {
+        return self.depth >= (Options{}).max_depth;
+    }
+
     pub inline fn descend(self: *Parser) Error!void {
         if (self.depth == self.options.max_depth) return error.NestedTooDeeply;
-        if (self.depth >= (Options{}).max_depth and @frameAddress() < self.stack_floor)
+        if (self.deep() and @frameAddress() < self.stack_floor)
             return error.NestedTooDeeply;
         self.depth += 1;
     }

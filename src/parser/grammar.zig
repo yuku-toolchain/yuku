@@ -69,12 +69,23 @@ pub fn parseBracketed(parser: *Parser, comptime kind: BracketKind) Error!?Bracke
     const bracket = comptime kind.bracket();
     const start = try parser.take(bracket.open) orelse return null;
 
+    return parseBracketedFrom(parser, kind, start, null);
+}
+
+pub fn parseBracketedFrom(
+    parser: *Parser,
+    comptime kind: BracketKind,
+    start: u32,
+    first: ?ast.NodeIndex,
+) Error!?Bracketed {
+    const bracket = comptime kind.bracket();
     const elements = parser.list();
     defer elements.deinit();
     var end = start + 1;
     var has_trailing_comma = false;
 
-    while (!parser.at(bracket.close) and !parser.at(.eof)) {
+    var pending = first;
+    while (pending != null or (!parser.at(bracket.close) and !parser.at(.eof))) {
         if (kind == .array and parser.at(.comma)) {
             try elements.append(.null);
             try parser.advance() orelse return null;
@@ -82,10 +93,11 @@ pub fn parseBracketed(parser: *Parser, comptime kind: BracketKind) Error!?Bracke
         }
 
         const is_spread = parser.at(.spread);
-        const element = if (kind == .object and !is_spread)
+        const element = pending orelse if (kind == .object and !is_spread)
             try object.parseProperty(parser) orelse return null
         else
             try expressions.parseSpreadOrAssignment(parser) orelse return null;
+        pending = null;
         try elements.append(element);
         end = parser.tree.span(element).end;
 
@@ -152,6 +164,8 @@ pub fn expressionToPattern(
     expr: ast.NodeIndex,
     comptime context: PatternContext,
 ) Error!void {
+    // Converting a deep literal back to a pattern may recurse even if parsing it didn't.
+    if (@frameAddress() < parser.stack_floor) return error.NestedTooDeeply;
     const data = parser.tree.data(expr);
 
     // including a paren the `.assignable` pass stripped from a legal `(a) = b`

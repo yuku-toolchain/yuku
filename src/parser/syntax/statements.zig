@@ -72,7 +72,10 @@ pub fn parseStatement(parser: *Parser, body: Parser.BodyKind) Error!?ast.NodeInd
         .@"return" => parseReturnStatement(parser),
         .throw => parseThrowStatement(parser),
         .@"try" => parseTryStatement(parser),
-        .left_brace => parseBlockStatement(parser),
+        .left_brace => if (parser.deep() and !parser.options.dialect)
+            parseDeepBlock(parser)
+        else
+            parseBlockStatement(parser),
         .debugger => parseDebuggerStatement(parser),
         .semicolon => parser.leaf(.{ .empty_statement = .{} }),
         else => parseExpressionOrLabeledStatementOrDirective(parser),
@@ -246,12 +249,80 @@ fn parseBlockStatement(parser: *Parser) Error!?ast.NodeIndex {
     if (!try parser.expect(.left_brace, "Expected '{' to start the block", null)) return null;
 
     const body = try @call(.always_inline, Parser.parseBody, .{ parser, .right_brace, .other });
+    return finishBlock(parser, start, body);
+}
+
+inline fn finishBlock(parser: *Parser, start: u32, body: ast.IndexRange) Error!?ast.NodeIndex {
     if (!try parser.expect(
         .right_brace,
         "Expected '}' to close the block",
         "Check that every '{' in the block has a matching '}'",
     )) return null;
     return try parser.finish(start, .{ .block_statement = .{ .body = body } });
+}
+
+// Keep open blocks and braced if consequents on the heap beyond the default
+// depth. A block still costs one statement level and an enclosing if another.
+noinline fn parseDeepBlock(parser: *Parser) Error!?ast.NodeIndex {
+    const Block = struct { start: u32, body: Parser.List, head: ?IfHead };
+    const depth = parser.depth;
+    defer parser.depth = depth;
+    var parents: std.ArrayList(Block) = .empty;
+    defer parents.deinit(parser.allocator());
+    const body = parser.list();
+    defer body.deinit();
+    var block: Block = .{
+        .start = try parser.take(.left_brace) orelse return null,
+        .body = body,
+        .head = null,
+    };
+
+    while (true) {
+        const statement = stmt: {
+            if (parser.at(.right_brace) or parser.at(.eof)) {
+                const node = try finishBlock(parser, block.start, try block.body.finish());
+                const parent = parents.pop() orelse return node;
+                block.body.deinit();
+                const head = block.head;
+                block = parent;
+                parser.ascend();
+                if (head) |if_head| {
+                    defer parser.ascend();
+                    const consequent = node orelse break :stmt null;
+                    break :stmt try finishIf(parser, if_head, consequent);
+                }
+                break :stmt node;
+            }
+
+            var head: ?IfHead = null;
+            if (parser.at(.@"if")) {
+                try parser.descend();
+                head = try parseIfHead(parser);
+                if (head == null or !parser.at(.left_brace)) {
+                    defer parser.ascend();
+                    const if_head = head orelse break :stmt null;
+                    const consequent = try parseSingleStatement(parser) orelse break :stmt null;
+                    break :stmt try finishIf(parser, if_head, consequent);
+                }
+            }
+            if (!parser.at(.left_brace)) break :stmt try parseStatement(parser, .other);
+
+            try parser.descend();
+            const start = try parser.take(.left_brace) orelse {
+                parser.ascend();
+                if (head != null) parser.ascend();
+                break :stmt null;
+            };
+            try parents.append(parser.allocator(), block);
+            block = .{ .start = start, .body = parser.list(), .head = head };
+            continue;
+        };
+        if (statement) |node| {
+            try block.body.append(node);
+        } else {
+            try parser.recover(.right_brace);
+        }
+    }
 }
 
 // https://tc39.es/ecma262/#sec-switch-statement
@@ -330,20 +401,31 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
 
 // https://tc39.es/ecma262/#sec-if-statement
 fn parseIfStatement(parser: *Parser) Error!?ast.NodeIndex {
+    const head = try parseIfHead(parser) orelse return null;
+    const consequent = try parseSingleStatement(parser) orelse return null;
+    return finishIf(parser, head, consequent);
+}
+
+const IfHead = struct { start: u32, condition: ast.NodeIndex };
+
+fn parseIfHead(parser: *Parser) Error!?IfHead {
     const start = try parser.take(.@"if") orelse return null;
-    const test_expr = try parseParenthesizedHead(
+    const condition = try parseParenthesizedHead(
         parser,
         "Expected '(' after 'if'",
         "Expected ')' after the 'if' condition",
     ) orelse return null;
-    const consequent = try parseSingleStatement(parser) orelse return null;
+    return .{ .start = start, .condition = condition };
+}
+
+fn finishIf(parser: *Parser, head: IfHead, consequent: ast.NodeIndex) Error!?ast.NodeIndex {
     const alternate: ast.NodeIndex = if (try parser.eat(.@"else") orelse return null)
         try parseSingleStatement(parser) orelse return null
     else
         .null;
 
-    return try parser.finish(start, .{
-        .if_statement = .{ .@"test" = test_expr, .consequent = consequent, .alternate = alternate },
+    return try parser.finish(head.start, .{
+        .if_statement = .{ .@"test" = head.condition, .consequent = consequent, .alternate = alternate },
     });
 }
 

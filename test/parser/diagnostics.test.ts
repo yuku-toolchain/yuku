@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { Core, parse, print, Project, type ParseOptions } from "yuku";
+import { Core, parse, print, Project, walk, type ParseOptions } from "yuku";
 
 const script: ParseOptions = { sourceType: "script" };
 
@@ -218,6 +218,55 @@ describe("nesting", () => {
         expect(parse(parens(255), { core }).diagnostics.map((d) => d.message)).toEqual([message]);
       });
 
+      const chains = [
+        ["UnaryExpression", 8000, "!".repeat(8000) + "leaf;", 8002],
+        ["AwaitExpression", 8000, "await ".repeat(8000) + "leaf;", 8002],
+        ["AssignmentExpression", 3000, "a=".repeat(3000) + "leaf;", 3002],
+        ["SpreadElement", 2500, "(" + "{...".repeat(2500) + "leaf" + "}".repeat(2500) + ");", 2503],
+        ["BlockStatement", 4096, "{".repeat(4096) + "leaf;" + "}".repeat(4096), 4098],
+        ["IfStatement", 4000, "if(a){".repeat(4000) + "leaf;" + "}".repeat(4000), 8002],
+      ] as const;
+
+      for (const [type, count, source, maxDepth] of chains) {
+        test(`${type} chains count every level without consuming the call stack`, () => {
+          const options = { core, analyze: true, tokens: true };
+          const short = parse(source, { ...options, maxDepth: maxDepth - 1 });
+          expect(short.diagnostics.map((d) => d.message)).toEqual([message]);
+          expect(short.program.body).toEqual([]);
+          expect(short.tokens.length).toBe(0);
+
+          const file = parse(source, { ...options, maxDepth });
+          expect(file.diagnostics).toEqual([]);
+          let seen = 0;
+          walk(file.program, {
+            enter(node) {
+              if (node.type === type) seen++;
+            },
+          });
+          expect(seen).toBe(count);
+          expect(file.references.at(-1)?.name).toBe("leaf");
+        });
+      }
+
+      test("deep operands resume at the enclosing precedence and statement", () => {
+        const sources = [
+          "a=".repeat(300) + "{...x.y,k:!await f()}.k,z",
+          "if(a){".repeat(140) + "b()}else c();d()" + "}".repeat(139),
+        ];
+        for (const source of sources) {
+          const file = parse(source, { core, maxDepth: 512 });
+          expect(file.diagnostics).toEqual([]);
+          expect(print(file, { format: "compact" }).code).toBe(source);
+        }
+      });
+
+      test("a syntax error in a deep block recovers at the next statement", () => {
+        const source = "if(a){".repeat(140) + "const x = ;} else b(); c();" + "}".repeat(139);
+        const file = parse(source, { core, maxDepth: 512, analyze: true });
+        expect(file.diagnostics.map((d) => d.message)).toEqual(["Expected an expression, but found ';'"]);
+        expect(file.references.slice(-2).map((r) => r.name)).toEqual(["b", "c"]);
+      });
+
       test("a project can raise the limit for one file", () => {
         const project = new Project({ core });
         const source = "{".repeat(300) + "value;" + "}".repeat(300);
@@ -238,6 +287,13 @@ describe("nesting", () => {
       });
     });
   }
+
+  test("a deep spread converted to a pattern respects the WebAssembly stack budget", () => {
+    const source = "(" + "{...".repeat(50000) + "x" + "}".repeat(50000) + "=y)";
+    const file = parse(source, { core: wasm, maxDepth: 65535 });
+    expect(file.diagnostics.map((d) => d.message)).toEqual([message]);
+    expect(parse("x", { core: wasm }).program.body).toHaveLength(1);
+  });
 
   test("a speculation cannot read code too deep for it another way", () => {
     const nest = (n: number) => `${"(".repeat(n)}f<A<A>>(1)${")".repeat(n)}`;

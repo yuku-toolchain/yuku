@@ -35,6 +35,9 @@ for (const backend of [undefined, core]) {
   const deep = parse(nested, { core: backend, maxDepth: 512, analyze: true });
   assert.equal(deep.references[0]?.name, "x");
   assert.equal(parse(nested, { core: backend }).diagnostics.length, 1);
+  const chain = parse("!await ".repeat(4000) + "x", { core: backend, maxDepth: 8002, analyze: true });
+  assert.deepEqual(chain.diagnostics, []);
+  assert.equal(chain.references[0]?.name, "x");
   const limit = parse("(".repeat(70000), { core: backend, maxDepth: 65535 });
   assert.equal(limit.diagnostics[0]?.message, "Code is nested too deeply to parse");
   assert.equal(parse("x;", { core: backend }).program.body.length, 1);

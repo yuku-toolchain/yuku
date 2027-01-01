@@ -58,10 +58,26 @@ pub fn parseExpressionFrom(
 ) Error!?ast.NodeIndex {
     try parser.descend();
     defer parser.ascend();
-    var left = if (@TypeOf(first) == void)
+    if (@TypeOf(first) == void and parser.deep() and !parser.options.dialect and
+        startsChain(parser))
+        return parseDeepExpression(parser, null, min_precedence, options);
+    const left = if (@TypeOf(first) == void)
         try parsePrefix(parser, min_precedence, options) orelse return null
     else
         first;
+    return parseTail(parser, left, min_precedence, options, null);
+}
+
+// The iterative caller suspends at an assignment so it can parse the right
+// operand in its own loop. Other operators follow the same precedence rules.
+inline fn parseTail(
+    parser: *Parser,
+    initial: ast.NodeIndex,
+    min_precedence: u8,
+    options: ParseExpressionOptions,
+    pending: ?*?Assignment,
+) Error!?ast.NodeIndex {
+    var left = initial;
     const is_ts = parser.tree.isTs();
 
     while (true) {
@@ -100,6 +116,18 @@ pub fn parseExpressionFrom(
         if (current_token.tag == .in and !options.allow_in) break;
 
         const tag = current_token.tag;
+        if (tag.isAssignmentOperator()) {
+            if (pending == null and parser.deep() and !parser.options.dialect)
+                return parseDeepExpression(parser, left, min_precedence, options);
+            const assignment = try beginAssignment(parser, left) orelse return null;
+            if (pending) |slot| {
+                slot.* = assignment;
+                return left;
+            }
+            const right = try parseExpression(parser, infix_precedence, options) orelse return null;
+            left = try assignment.finish(parser, right);
+            continue;
+        }
         left = try (if (tag == .dot)
             parseStaticMemberExpression(parser, left)
         else if (tag == .left_paren)
@@ -110,13 +138,110 @@ pub fn parseExpressionFrom(
             parseBinaryExpression(parser, infix_precedence, left, options)
         else if (tag.isLogicalOperator())
             parseLogicalExpression(parser, infix_precedence, left, options)
-        else if (tag.isAssignmentOperator())
-            parseAssignmentExpression(parser, infix_precedence, left, options)
         else
             parseInfix(parser, infix_precedence, left, options)) orelse return null;
     }
 
     return left;
+}
+
+inline fn startsChain(parser: *Parser) bool {
+    const tag = parser.current_token.tag;
+    return tag.isUnaryOperator() or (tag == .await and parser.context.await) or
+        (tag == .left_brace and parser.peekAhead().tag == .spread);
+}
+
+// Each frame replaces a recursive parseExpression call. Resume the enclosing
+// precedence and options after reducing the operand, even for mixed chains.
+noinline fn parseDeepExpression(
+    parser: *Parser,
+    initial: ?ast.NodeIndex,
+    min_precedence: u8,
+    options: ParseExpressionOptions,
+) Error!?ast.NodeIndex {
+    const Frame = struct {
+        precedence: u8,
+        options: ParseExpressionOptions,
+        operation: union(enum) {
+            prefix: Token,
+            assignment: Assignment,
+            spread: struct { object: u32, spread: u32 },
+        },
+    };
+    const depth = parser.depth;
+    defer parser.depth = depth;
+    var frames: std.ArrayList(Frame) = .empty;
+    defer frames.deinit(parser.allocator());
+    var prec = min_precedence;
+    var opts = options;
+    var operand = initial;
+
+    while (true) {
+        if (operand == null and startsChain(parser)) {
+            const token = parser.current_token;
+            try parser.advance() orelse return null;
+            if (token.tag == .left_brace) {
+                const spread = try parser.take(.spread) orelse return null;
+                try frames.append(parser.allocator(), .{
+                    .precedence = prec,
+                    .options = opts,
+                    .operation = .{ .spread = .{ .object = token.span.start, .spread = spread } },
+                });
+                prec = Precedence.Assignment;
+            } else {
+                try frames.append(parser.allocator(), .{
+                    .precedence = prec,
+                    .options = opts,
+                    .operation = .{ .prefix = token },
+                });
+                prec = Precedence.Unary;
+            }
+            opts = .{};
+            try parser.descend();
+            continue;
+        }
+
+        const first = operand orelse try parsePrefix(parser, prec, opts) orelse return null;
+        var pending: ?Assignment = null;
+        const left = try parseTail(parser, first, prec, opts, &pending) orelse return null;
+        if (pending) |assignment| {
+            try frames.append(parser.allocator(), .{
+                .precedence = prec,
+                .options = opts,
+                .operation = .{ .assignment = assignment },
+            });
+            prec = Precedence.Assignment;
+            operand = null;
+            try parser.descend();
+            continue;
+        }
+
+        const parent = frames.pop() orelse return left;
+        parser.ascend();
+        prec = parent.precedence;
+        opts = parent.options;
+        operand = switch (parent.operation) {
+            .prefix => |op| if (op.tag == .await)
+                try finishAwait(parser, op.span.start, left)
+            else
+                try finishUnary(parser, op, left),
+            .assignment => |assignment| try assignment.finish(parser, left),
+            .spread => |starts| blk: {
+                const spread = try parser.finish(starts.spread, .{
+                    .spread_element = .{ .argument = left },
+                });
+                const literal = try grammar.parseBracketedFrom(
+                    parser,
+                    .object,
+                    starts.object,
+                    spread,
+                ) orelse return null;
+                break :blk try parser.finish(literal.start, .{
+                    .object_expression = .{ .properties = literal.elements },
+                });
+            },
+        };
+    }
 }
 
 inline fn isInfix(token: Token, is_ts: bool) bool {
@@ -418,6 +543,10 @@ fn parseUnaryExpression(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
 
     const argument = try parseExpression(parser, Precedence.Unary, .{}) orelse return null;
+    return try finishUnary(parser, operator_token, argument);
+}
+
+fn finishUnary(parser: *Parser, operator_token: Token, argument: ast.NodeIndex) Error!ast.NodeIndex {
     const span: ast.Span = .{
         .start = operator_token.span.start,
         .end = parser.tree.span(argument).end,
@@ -450,6 +579,10 @@ fn parseUnaryExpression(parser: *Parser) Error!?ast.NodeIndex {
 fn parseAwaitExpression(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.await) orelse return null;
     const argument = try parseExpression(parser, Precedence.Unary, .{}) orelse return null;
+    return try finishAwait(parser, start, argument);
+}
+
+fn finishAwait(parser: *Parser, start: u32, argument: ast.NodeIndex) Error!ast.NodeIndex {
     const span: ast.Span = .{ .start = start, .end = parser.tree.span(argument).end };
 
     if (parser.at(.exponent)) {
@@ -771,12 +904,22 @@ fn parseSequenceExpression(
     });
 }
 
-fn parseAssignmentExpression(
-    parser: *Parser,
-    precedence: u8,
-    left: ast.NodeIndex,
-    options: ParseExpressionOptions,
-) Error!?ast.NodeIndex {
+const Assignment = struct {
+    start: u32,
+    target: ast.NodeIndex,
+    operator: ast.AssignmentOperator,
+    stripped_paren: ?ast.NodeIndex,
+
+    fn finish(self: Assignment, parser: *Parser, right: ast.NodeIndex) Error!ast.NodeIndex {
+        // A paren stripped in the rhs must not displace the lhs record, `[(a) = ((b) = c)]`.
+        parser.state.stripped_paren = self.stripped_paren;
+        return parser.finish(self.start, .{
+            .assignment_expression = .{ .left = self.target, .right = right, .operator = self.operator },
+        });
+    }
+};
+
+fn beginAssignment(parser: *Parser, left: ast.NodeIndex) Error!?Assignment {
     const operator = ast.AssignmentOperator.fromToken(parser.current_token.tag);
     const left_span = parser.tree.span(left);
     var target = left;
@@ -804,14 +947,12 @@ fn parseAssignmentExpression(
 
     try parser.advance() orelse return null;
 
-    // a paren stripped in the rhs must not displace the lhs target record, `[(a) = ((b) = c)]`
-    const saved_stripped_paren = parser.state.stripped_paren;
-    const right = try parseExpression(parser, precedence, options) orelse return null;
-    parser.state.stripped_paren = saved_stripped_paren;
-
-    return try parser.finish(left_span.start, .{
-        .assignment_expression = .{ .left = target, .right = right, .operator = operator },
-    });
+    return .{
+        .start = left_span.start,
+        .target = target,
+        .operator = operator,
+        .stripped_paren = parser.state.stripped_paren,
+    };
 }
 
 fn parseConditionalExpression(
