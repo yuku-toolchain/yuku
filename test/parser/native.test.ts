@@ -170,6 +170,20 @@ test("the package parses with WebAssembly where no addon loads, bundled or not",
   }
 });
 
+test("the package parses in a bundle that drops import.meta.url", async () => {
+  const bundle = await Bun.build({
+    entrypoints: [require.resolve("yuku")],
+    target: "bun",
+    define: { "import.meta.url": "undefined" },
+    outdir: `${root}/zig-out/bundle-without-url`,
+  });
+  const output = child(`
+    const { parse } = await import(${JSON.stringify(bundle.outputs[0]!.path)});
+    console.log(parse("let x;").program.body.length);
+  `);
+  expect(output).toBe("1\n");
+});
+
 describe.skipIf(!shipsAddon || !corpusPresent())("the Node-API addon across the corpus", () => {
   const differences: string[] = [];
   let compared = 0;
