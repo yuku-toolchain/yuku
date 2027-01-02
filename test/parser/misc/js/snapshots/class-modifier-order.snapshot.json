@@ -1,0 +1,232 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 172,
+    "sourceType": "script",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "ClassDeclaration",
+        "start": 0,
+        "end": 88,
+        "decorators": [],
+        "id": {
+          "type": "Identifier",
+          "start": 6,
+          "end": 20,
+          "name": "LineTerminator"
+        },
+        "superClass": null,
+        "body": {
+          "type": "ClassBody",
+          "start": 21,
+          "end": 88,
+          "body": [
+            {
+              "type": "PropertyDefinition",
+              "start": 25,
+              "end": 38,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 32,
+                "end": 38,
+                "name": "static"
+              },
+              "value": null,
+              "computed": false,
+              "static": true
+            },
+            {
+              "type": "PropertyDefinition",
+              "start": 41,
+              "end": 43,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 41,
+                "end": 42,
+                "name": "a"
+              },
+              "value": null,
+              "computed": false,
+              "static": false
+            },
+            {
+              "type": "AccessorProperty",
+              "start": 46,
+              "end": 61,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 55,
+                "end": 61,
+                "name": "static"
+              },
+              "value": null,
+              "computed": false,
+              "static": false
+            },
+            {
+              "type": "PropertyDefinition",
+              "start": 64,
+              "end": 66,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 64,
+                "end": 65,
+                "name": "b"
+              },
+              "value": null,
+              "computed": false,
+              "static": false
+            },
+            {
+              "type": "AccessorProperty",
+              "start": 69,
+              "end": 81,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 78,
+                "end": 81,
+                "name": "get"
+              },
+              "value": null,
+              "computed": false,
+              "static": false
+            },
+            {
+              "type": "PropertyDefinition",
+              "start": 84,
+              "end": 86,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 84,
+                "end": 85,
+                "name": "c"
+              },
+              "value": null,
+              "computed": false,
+              "static": false
+            }
+          ]
+        }
+      },
+      {
+        "type": "ClassDeclaration",
+        "start": 90,
+        "end": 171,
+        "decorators": [],
+        "id": {
+          "type": "Identifier",
+          "start": 96,
+          "end": 105,
+          "name": "Misplaced"
+        },
+        "superClass": null,
+        "body": {
+          "type": "ClassBody",
+          "start": 106,
+          "end": 171,
+          "body": [
+            {
+              "type": "PropertyDefinition",
+              "start": 110,
+              "end": 126,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 124,
+                "end": 125,
+                "name": "a"
+              },
+              "value": null,
+              "computed": false,
+              "static": true
+            },
+            {
+              "type": "MethodDefinition",
+              "start": 129,
+              "end": 148,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 142,
+                "end": 143,
+                "name": "b"
+              },
+              "value": {
+                "type": "FunctionExpression",
+                "start": 143,
+                "end": 148,
+                "id": null,
+                "generator": false,
+                "async": true,
+                "params": [],
+                "body": {
+                  "type": "BlockStatement",
+                  "start": 146,
+                  "end": 148,
+                  "body": []
+                },
+                "expression": false
+              },
+              "kind": "method",
+              "computed": false,
+              "static": true
+            },
+            {
+              "type": "AccessorProperty",
+              "start": 151,
+              "end": 169,
+              "decorators": [],
+              "key": {
+                "type": "Identifier",
+                "start": 167,
+                "end": 168,
+                "name": "c"
+              },
+              "value": null,
+              "computed": false,
+              "static": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "comments": [],
+  "diagnostics": [
+    {
+      "severity": "error",
+      "message": "'static' modifier already seen",
+      "path": null,
+      "start": 117,
+      "end": 123,
+      "labels": [],
+      "help": "Remove the repeated modifier"
+    },
+    {
+      "severity": "error",
+      "message": "'static' modifier must precede 'async' modifier",
+      "path": null,
+      "start": 135,
+      "end": 141,
+      "labels": [],
+      "help": null
+    },
+    {
+      "severity": "error",
+      "message": "'static' modifier must precede 'accessor' modifier",
+      "path": null,
+      "start": 160,
+      "end": 166,
+      "labels": [],
+      "help": null
+    }
+  ]
+}
