@@ -1,6 +1,6 @@
 test/parser/suite/js/semantic
 =============================
-Passed:       4328/4328 (100.00%)
+Passed:       4334/4334 (100.00%)
 Failed:       0
 
 ✓ test/parser/suite/js/semantic/000cb09bd89a5218.module.js
@@ -537,6 +537,14 @@ error: Cannot use an export declaration outside a module
    |
  1 | export const a = 1;
    | ^^^^^^^^^^^^^^^^^^^
+ 2 | 
+   |
+
+✓ test/parser/suite/js/semantic/0384fa18e1263cc9.js
+error: 'eval' cannot be used as a binding identifier in strict mode
+   |
+ 1 | class C { m(eval) {} }
+   |             ^^^^
  2 | 
    |
 
@@ -9220,6 +9228,14 @@ error: 'private' is a reserved word in strict mode and cannot be used as an iden
    |
  1 | 'use strict'; +private;
    |                ^^^^^^^
+   |
+
+✓ test/parser/suite/js/semantic/370d60b3931b7597.js
+error: 'let' is a reserved word in strict mode and cannot be used as a binding identifier
+   |
+ 1 | (class let {})
+   |        ^^^
+ 2 | 
    |
 
 ✓ test/parser/suite/js/semantic/372097a44c33daf2.module.js
@@ -19829,6 +19845,14 @@ error: Cannot assign to 'eval' in strict mode
  2 | 
    |
 
+✓ test/parser/suite/js/semantic/77cbc78d0286cc85.js
+error: 'with' statements are not allowed in strict mode
+   |
+ 1 | class C { static { with (a); } }
+   |                    ^^^^^^^^^
+ 2 | 
+   |
+
 ✓ test/parser/suite/js/semantic/77fba3b729771f23.js
 error: Octal escape sequences are not allowed in strict mode
    |
@@ -26700,6 +26724,16 @@ error: Cannot use an import declaration outside a module
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
 
+✓ test/parser/suite/js/semantic/a1dbb18511b411fa.module.js
+error: Octal literals are not allowed in strict mode
+   |
+ 1 | class C { 010 }
+   |           ^^^
+ 2 | 
+   |
+   = help: Use the syntax '0o10'
+
+
 ✓ test/parser/suite/js/semantic/a1dde88d8a87b573.js
 error: Cannot use an import declaration outside a module
    |
@@ -28895,6 +28929,14 @@ error: Duplicate identifier 'x'
    |
    = help: Rename or remove this declaration of 'x'
 
+
+✓ test/parser/suite/js/semantic/afc22dd0c5ae517c.js
+error: 'delete' cannot be called on an identifier in strict mode
+   |
+ 1 | class C { m() { delete x } }
+   |                 ^^^^^^^^
+ 2 | 
+   |
 
 ✓ test/parser/suite/js/semantic/afcf8bace3839da2.module.js
 error: 'with' statements are not allowed in strict mode
@@ -40938,6 +40980,14 @@ error: 'arguments' cannot be used as a binding identifier in strict mode
  2 |   let arguments;
    |       ^^^^^^^^^
  3 | };
+   |
+
+✓ test/parser/suite/js/semantic/f4120f20b3904ff0.js
+error: 'package' is a reserved word in strict mode and cannot be used as a binding identifier
+   |
+ 1 | class C { m() { var package } }
+   |                     ^^^^^^^
+ 2 | 
    |
 
 ✓ test/parser/suite/js/semantic/f41976eee7f3e19d.module.js

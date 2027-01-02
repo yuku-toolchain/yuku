@@ -142,6 +142,19 @@ describe("exports", () => {
       `);
   });
 
+  test("a default async function after a line break keeps its binding", () => {
+    expect(summary(`export default // comment\nasync function named() {}`))
+      .toMatchInlineSnapshot(`
+        "global
+          module [strict]
+            named#0  function exported default
+            function "named"
+              functionBody BlockStatement
+        exports
+          default → #0"
+      `);
+  });
+
   test("an anonymous default has no local binding", () => {
     expect(summary(`export default 42;`)).toMatchInlineSnapshot(`
       "global
