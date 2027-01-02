@@ -63,32 +63,15 @@ pub noinline fn parseForStatement(parser: *Parser) Error!?ast.NodeIndex {
     const kind = declared orelse return parseForWithExpression(parser, start, is_for_await);
     try parser.advance() orelse return null;
 
-    const list = parser.list();
-    defer list.deinit();
-    var end: u32 = undefined;
-    while (true) {
-        const declarator = try @call(
-            .always_inline,
-            variables.parseVariableDeclarator,
-            .{ parser, kind, .for_loop },
-        ) orelse return null;
-        try list.append(declarator);
-        end = parser.tree.span(declarator).end;
-
-        if (!(try parser.eat(.comma) orelse return null)) break;
-    }
-
-    const declarators = try list.finish();
-    const decl_span: ast.Span = .{ .start = decl_start, .end = end };
-    const decl = try parser.tree.addNode(
-        .{ .variable_declaration = .{ .declarators = declarators, .kind = kind } },
-        decl_span,
-    );
+    const declarators = try variables.parseDeclarators(parser, kind, .for_loop) orelse return null;
+    const decl = try parser.finish(decl_start, .{
+        .variable_declaration = .{ .declarators = declarators, .kind = kind },
+    });
 
     switch (parser.current_token.tag) {
         inline .in, .of => |tag| {
             if (tag == .in and (kind == .using or kind == .await_using)) try parser.report(
-                decl_span,
+                parser.tree.span(decl),
                 try parser.fmt(
                     "The left-hand side of a 'for...in' statement cannot be {s} '{s}'" ++
                         " declaration",
@@ -177,7 +160,7 @@ fn parseForStatementRest(
     if (!try parser.expect(.right_paren, "Expected ')' after the loop update", null)) return null;
 
     const body = try statements.parseSingleStatement(parser) orelse return null;
-    return try parser.finishAt(start, body, .{ .for_statement = .{
+    return try parser.finish(start, .{ .for_statement = .{
         .init = init,
         .@"test" = test_expr,
         .update = update,
@@ -207,7 +190,7 @@ fn parseForInOfStatementRest(
     )) return null;
 
     const body = try statements.parseSingleStatement(parser) orelse return null;
-    return try parser.finishAt(start, body, if (tag == .in)
+    return try parser.finish(start, if (tag == .in)
         .{ .for_in_statement = .{ .left = left, .right = right, .body = body } }
     else
         .{ .for_of_statement = .{

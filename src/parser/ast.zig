@@ -1905,8 +1905,6 @@ pub const TSModuleDeclaration = struct {
     body: NodeIndex = .null,
     kind: TSModuleDeclarationKind,
     declare: bool = false,
-    /// Whether a `with` clause is present, even an empty one.
-    has_attributes: bool = false,
 };
 
 /// The body of a `namespace`, `module`, or `global` declaration.

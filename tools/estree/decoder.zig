@@ -1136,13 +1136,11 @@ const specials = [_]Special{
     .{ .tag = "ts_module_declaration", .body =
     \\const r = { type: "TSModuleDeclaration", start, end, id: node($id), kind: @kind,
     \\  declare: @declare, global: false };
-    \\if (@has_attributes) r.attributes = @attributes;
+    \\const attributes = @attributes;
+    \\if (attributes.length > 0) r.attributes = attributes;
     \\if ($body !== NULL) r.body = node($body);
     \\return r;
-    , .encode = .{ .fields = &.{
-        .{ .field = "attributes", .value = "n.attributes ?? []" },
-        .{ .field = "has_attributes", .value = "n.attributes != null" },
-    } } },
+    },
     .{ .tag = "ts_global_declaration", .types = &.{"TSModuleDeclaration"}, .body =
     \\return { type: "TSModuleDeclaration", start, end, id: node($id), body: node($body),
     \\  kind: "global", declare: @declare, global: true };

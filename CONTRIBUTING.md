@@ -31,8 +31,8 @@ This builds everything and runs every suite, fetching the parser test suite and
 a few pinned open-source projects on the first run. To run one suite, use
 `test:parser`, `test:codegen`, `test:analyzer`, `test:sourcemap`, `test:ast`,
 or `test:runtime`, which runs the package with the `node` on
-your path, and in CI on the minimum runtime (see AGENTS.md). After editing Zig,
-run `bun run build` first so the suites see your change.
+your path, and in CI on the minimum runtime, `engines.node` in `package.json`.
+After editing Zig, run `bun run build` first so the suites see your change.
 
 ### Add a test
 

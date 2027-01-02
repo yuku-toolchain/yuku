@@ -33,37 +33,28 @@ pub fn parseVariableDeclaration(
     };
     try parser.advance() orelse return null;
 
-    const declarators = parser.list();
-    defer declarators.deinit();
-
     const context: DeclaratorContext = if (parser.ts_context.ambient) .declare else .normal;
-
-    var end: u32 = undefined;
-    while (true) {
-        const declarator = try @call(
-            .always_inline,
-            parseVariableDeclarator,
-            .{ parser, kind, context },
-        ) orelse return null;
-        try declarators.append(declarator);
-        end = parser.tree.span(declarator).end;
-
-        if (!(try parser.eat(.comma) orelse return null)) break;
-    }
-
-    const span: ast.Span = .{
-        .start = start,
-        .end = try parser.eatSemicolon(end) orelse return null,
-    };
-
-    return try parser.tree.addNode(.{ .variable_declaration = .{
-        .declarators = try declarators.finish(),
+    const declarators = try parseDeclarators(parser, kind, context) orelse return null;
+    return parser.finishStatement(start, .{ .variable_declaration = .{
+        .declarators = declarators,
         .kind = kind,
         .declare = options.is_declare,
-    } }, span);
+    } });
 }
 
-pub fn parseVariableDeclarator(
+pub inline fn parseDeclarators(
+    parser: *Parser,
+    kind: ast.VariableKind,
+    context: DeclaratorContext,
+) Error!?ast.IndexRange {
+    const declarators = parser.list();
+    defer declarators.deinit();
+    try declarators.parseSeparated(null, parseVariableDeclarator, .{ kind, context }) orelse
+        return null;
+    return try declarators.finish();
+}
+
+inline fn parseVariableDeclarator(
     parser: *Parser,
     kind: ast.VariableKind,
     context: DeclaratorContext,
@@ -72,23 +63,12 @@ pub fn parseVariableDeclarator(
     var id = try patterns.parseBindingPattern(parser) orelse return null;
     const id_span = parser.tree.span(id);
 
-    var definite = false;
-    var annotated = false;
-    var end = id_span.end;
+    const definite = parser.at(.logical_not) and parser.tree.isTs() and
+        !parser.current_token.hasLineTerminatorBefore();
+    if (definite) try parser.advance() orelse return null;
 
-    if (parser.tree.isTs()) {
-        if (parser.at(.logical_not) and !parser.current_token.hasLineTerminatorBefore()) {
-            definite = true;
-            end = parser.current_token.span.end;
-            try parser.advance() orelse return null;
-        }
-
-        if (parser.at(.colon)) {
-            id = try ts.parsePatternTypeAnnotation(parser, id) orelse return null;
-            annotated = true;
-            end = parser.tree.span(id).end;
-        }
-    }
+    const annotated = parser.at(.colon);
+    id = try ts.parsePatternTypeAnnotation(parser, id) orelse return null;
 
     var init: ast.NodeIndex = .null;
 
@@ -107,7 +87,6 @@ pub fn parseVariableDeclarator(
             Precedence.Assignment,
             .{ .allow_in = context != .for_loop },
         ) orelse return null;
-        end = parser.tree.span(init).end;
     } else if (context == .normal) {
         if (is_destructuring) {
             try parser.report(
@@ -132,10 +111,9 @@ pub fn parseVariableDeclarator(
 
     if (definite) try ts.checkDefiniteAssignment(parser, id_span, annotated, init != .null);
 
-    return try parser.tree.addNode(
-        .{ .variable_declarator = .{ .id = id, .init = init, .definite = definite } },
-        .{ .start = start, .end = end },
-    );
+    return try parser.finish(start, .{
+        .variable_declarator = .{ .id = id, .init = init, .definite = definite },
+    });
 }
 
 pub fn canStartBindingIdentifier(tag: TokenTag) bool {

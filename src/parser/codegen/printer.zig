@@ -155,6 +155,12 @@ inline fn inside(idx: NodeIndex) Inside {
     return .{ .idx = idx };
 }
 
+const WithClause = struct { []const u8, []const u8, Mark, IndexRange, Mark, []const u8 };
+
+inline fn withClause(attributes: IndexRange) WithClause {
+    return .{ " with ", "{", sp, attributes, sp, "}" };
+}
+
 const Printer = struct {
     allocator: Allocator,
     tree: *const Tree,
@@ -168,7 +174,6 @@ const Printer = struct {
     pending_semi: bool = false,
     skip_leading_of: NodeIndex = .null,
     defer_trailing_of: NodeIndex = .null,
-    in_assign_target: bool = false,
     in_ambient: bool,
     in_prologue: bool = false,
     restricted: ?*bool = null,
@@ -685,6 +690,8 @@ const Printer = struct {
             .jsx_element, .jsx_fragment => ctx.prec >= Precedence.Call or
                 lead == .stmt and dialect.has(.statement),
             .binary_expression => ctx.no_in and node.operator == .in,
+            // minify's `!0` ranks as unary
+            .boolean_literal => self.minifiesBooleans() and ctx.prec > Precedence.Unary,
             .dialect => ctx.prec >= Precedence.Call,
             else => false,
         };
@@ -692,11 +699,6 @@ const Printer = struct {
         if (fixed == Precedence.Grouping) return required;
         const precedence = switch (tag) {
             .logical_expression, .binary_expression => node.operator.toToken().precedence(),
-            // minify's `!0` ranks as unary
-            .boolean_literal => if (self.minifiesBooleans())
-                Precedence.Unary
-            else
-                Precedence.Grouping,
             else => fixed,
         };
         return required or precedence < ctx.prec;
@@ -833,18 +835,11 @@ const Printer = struct {
         n: anytype,
         ctx: Ctx,
     ) void {
-        const enters_ambient = switch (tag) {
-            .variable_declaration,
-            .class,
-            .property_definition,
-            .ts_module_declaration,
-            .ts_global_declaration,
-            => n.declare and !self.in_ambient,
-            else => false,
-        };
-        if (enters_ambient) self.in_ambient = true;
-        defer if (enters_ambient) {
-            self.in_ambient = false;
+        const declarable = comptime @hasField(@TypeOf(n.*), "declare");
+        const in_ambient = self.in_ambient;
+        if (declarable) self.in_ambient = in_ambient or n.declare;
+        defer if (declarable) {
+            self.in_ambient = in_ambient;
         };
 
         switch (tag) {
@@ -921,7 +916,7 @@ const Printer = struct {
                 "yield", .{ n.delegate, "*" }, restricted(n.argument, ctx.assignment()),
             }),
             .spread_element => self.print(.{ "...", value(n.argument) }),
-            .array_expression => self.printArray(idx, n.elements, .null, self.in_assign_target),
+            .array_expression => self.printArray(idx, n.elements, .null, .value),
             .meta_property => self.print(.{ n.meta, ".", n.property }),
             .template_literal => self.printTemplate(n.quasis, n.expressions, ctx.tagged),
             .template_element => self.printTemplateElement(n.*, false),
@@ -936,11 +931,7 @@ const Printer = struct {
             .assignment_pattern => {
                 self.printDecorators(n.decorators, .same_line);
                 self.emitAssignTarget(n.left, .{});
-                self.print(.{ .{ n.optional, "?" }, n.type_annotation });
-                const prev = self.in_assign_target;
-                defer self.in_assign_target = prev;
-                self.in_assign_target = false;
-                self.print(.{ sp, "=", sp, value(n.right) });
+                self.print(.{ .{ n.optional, "?" }, n.type_annotation, sp, "=", sp, value(n.right) });
             },
             .binding_rest_element => {
                 self.printDecorators(n.decorators, .same_line);
@@ -948,7 +939,7 @@ const Printer = struct {
             },
             .array_pattern => {
                 self.printDecorators(n.decorators, .same_line);
-                self.printArray(idx, n.elements, n.rest, true);
+                self.printArray(idx, n.elements, n.rest, .target);
                 self.print(.{ .{ n.optional, "?" }, .{ ctx.definite, "!" }, n.type_annotation });
             },
             .object_pattern => {
@@ -966,7 +957,7 @@ const Printer = struct {
             .export_all_declaration => {
                 self.print(.{ "export", .{ n.export_kind == .type, " type" }, " *" });
                 self.print(.{ .{ " as ", n.exported }, " from ", n.source });
-                self.print(.{ .{ " with ", "{", sp, n.attributes, sp, "}" }, semi });
+                self.print(.{ withClause(n.attributes), semi });
             },
 
             .ts_type_annotation => self.print(.{ ":", sp, n.type_annotation }),
@@ -1255,15 +1246,10 @@ const Printer = struct {
     // the parser drops the parens a ts cast needs inside a destructuring target
     fn emitAssignTarget(self: *Self, idx: NodeIndex, ctx: Ctx) void {
         if (idx == .null) return;
-        const prev = self.in_assign_target;
-        defer self.in_assign_target = prev;
-
-        const cast = switch (self.nodeData(idx)) {
+        const wrap = switch (self.tagOf(idx)) {
             .ts_as_expression, .ts_satisfies_expression, .ts_type_assertion => true,
-            else => false,
+            else => ctx.postfix_operand and self.breaksLineAfter(idx),
         };
-        const wrap = cast or (ctx.postfix_operand and self.breaksLineAfter(idx));
-        self.in_assign_target = !wrap;
         self.print(.{ .{ wrap, "(" }, at(idx, ctx), .{ wrap, ")" } });
     }
 
@@ -1273,15 +1259,12 @@ const Printer = struct {
         idx: NodeIndex,
         elements: IndexRange,
         rest: NodeIndex,
-        targets: bool,
+        comptime item: Item,
     ) void {
         const list = self.tree.extra(elements);
+        const prec = if (item == .value) Precedence.Assignment else Precedence.Lowest;
         self.print(.{ "[", inside(idx) });
-        if (targets) {
-            self.emitItems(list, rest, .{}, .target);
-        } else {
-            self.emitItems(list, rest, .{ .prec = Precedence.Assignment }, .value);
-        }
+        self.emitItems(list, rest, .{ .prec = prec }, item);
         const hole = rest == .null and list.len > 0 and list[list.len - 1] == .null;
         self.print(.{ .{ hole, "," }, "]" });
     }
@@ -1299,8 +1282,7 @@ const Printer = struct {
             return self.emitMethodValue(p.value);
         }
         self.printKeyUnlessShorthand(p);
-        if (!self.in_assign_target) return self.print(.{value(p.value)});
-        self.emitAssignTarget(p.value, .{});
+        self.print(.{value(p.value)});
     }
 
     fn printMethodKind(self: *Self, kind: anytype, function: ast.Function) void {
@@ -1435,7 +1417,6 @@ const Printer = struct {
         self.out.writeNumber(utils.shortestDecimal(cleaned, &shortest_buf));
     }
 
-    // an ambient initializer has to be a literal
     fn minifiesBooleans(self: *const Self) bool {
         return self.options.minify and !self.in_ambient;
     }
@@ -1698,7 +1679,7 @@ const Printer = struct {
             self.out.writeStr("{} from ");
         }
 
-        self.print(.{ d.source, .{ " with ", "{", sp, d.attributes, sp, "}" }, semi });
+        self.print(.{ d.source, withClause(d.attributes), semi });
     }
 
     fn emit_import_expression(self: *Self, e: *const ast.ImportExpression) void {
@@ -1722,7 +1703,7 @@ const Printer = struct {
         self.print(.{ .{ d.export_kind == .type, " type" }, sp, "{", inside(idx) });
         self.printBraced(self.tree.extra(d.specifiers), .null);
         self.print(.{.{ " from ", d.source }});
-        self.print(.{ .{ " with ", "{", sp, d.attributes, sp, "}" }, semi });
+        self.print(.{ withClause(d.attributes), semi });
     }
 
     fn emit_export_default_declaration(self: *Self, d: *const ast.ExportDefaultDeclaration) void {
@@ -1855,10 +1836,7 @@ const Printer = struct {
 
     fn emit_ts_module_declaration(self: *Self, d: *const ast.TSModuleDeclaration) void {
         self.print(.{ .{ d.declare, "declare " }, d.kind.toString(), " ", d.id });
-        if (d.has_attributes) {
-            self.out.writeStr(" with {");
-            self.printBraced(self.tree.extra(d.attributes), .null);
-        }
+        self.print(.{withClause(d.attributes)});
         if (d.body != .null) self.print(.{ sp, d.body }) else self.softSemi();
     }
 
@@ -2099,7 +2077,7 @@ fn precedenceOf(tag: NodeTag) u8 {
         .ts_instantiation_expression,
         => Precedence.Call,
         // decided per node by `needsParens`
-        .logical_expression, .binary_expression, .boolean_literal => Precedence.Lowest,
+        .logical_expression, .binary_expression => Precedence.Lowest,
         .ts_function_type,
         .ts_constructor_type,
         .ts_conditional_type,

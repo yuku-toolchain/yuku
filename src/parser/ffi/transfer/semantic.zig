@@ -82,7 +82,6 @@ pub const PackedExport = extern struct {
     specifier_start: u32,
     specifier_end: u32,
     node: u32,
-    reserved: u32 = 0,
 };
 
 pub const SCOPE_KIND_MASK: u32 = 0xFF;

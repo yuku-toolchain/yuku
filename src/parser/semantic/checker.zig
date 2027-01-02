@@ -574,13 +574,15 @@ pub const Checker = struct {
         _: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        if (!decl.has_attributes) return;
+        if (decl.attributes.len == 0) return;
         try self.checkDuplicateWithAttributes(decl.attributes);
 
         const tree = ctx.tree;
-        if (tree.data(decl.id) == .string_literal) {
-            const name = tree.string(tree.data(decl.id).string_literal.value);
-            if (std.mem.indexOfScalar(u8, name, '*') == null) try self.report(
+        const id = tree.data(decl.id);
+        if (id == .string_literal and
+            std.mem.findScalar(u8, tree.string(id.string_literal.value), '*') == null)
+        {
+            try self.report(
                 decl.id,
                 "An ambient module declaration with import attributes must use a" ++
                     " pattern name with an '*' character",

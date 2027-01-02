@@ -1,6 +1,6 @@
 test/parser/suite/ts/semantic
 =============================
-Passed:       297/297 (100.00%)
+Passed:       299/299 (100.00%)
 Failed:       0
 
 ✓ test/parser/suite/ts/semantic/0023fc841b30e8cd.ts
@@ -1376,6 +1376,14 @@ error: Duplicate identifier 'X'
    = help: Rename or remove this declaration of 'X'
 
 
+✓ test/parser/suite/ts/semantic/6b87d2e8d6b6b90a.module.ts
+error: 'eval' cannot be used as a binding identifier in strict mode
+   |
+ 1 | type eval = 1;
+   |      ^^^^
+ 2 | export type arguments<T> = eval | T;
+   |
+
 ✓ test/parser/suite/ts/semantic/6b889c8d21bb0d68.ts
 error: 'using' declarations are not allowed at the top level of a script
    |
@@ -2028,6 +2036,14 @@ error: Private field '#prop' must be declared in an enclosing class
 16 | new A2().#prop; // Error
    |          ^^^^^
 17 | 
+   |
+
+✓ test/parser/suite/ts/semantic/a1c4aec1af52e972.module.ts
+error: 'eval' cannot be used as a binding identifier in strict mode
+   |
+ 1 | interface eval {}
+   |           ^^^^
+ 2 | export interface arguments {
    |
 
 ✓ test/parser/suite/ts/semantic/a32da34b38858b8a.ts

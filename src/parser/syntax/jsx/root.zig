@@ -35,13 +35,12 @@ pub fn parseJsxElement(parser: *Parser, comptime context: ElementContext) Error!
         closing = try parseJsxClosingElement(parser, opening_data.name, context) orelse
             return null;
     }
-    return try parser.finishAt(start, if (closing != .null) closing else opening, .{
-        .jsx_element = .{
-            .opening_element = opening,
-            .children = children,
-            .closing_element = closing,
-        },
-    });
+    const last = if (closing != .null) closing else opening;
+    return try parser.tree.addNode(.{ .jsx_element = .{
+        .opening_element = opening,
+        .children = children,
+        .closing_element = closing,
+    } }, .{ .start = start, .end = parser.tree.span(last).end });
 }
 
 // https://react.github.io/jsx/#prod-JSXFragment
@@ -70,11 +69,11 @@ fn parseJsxFragment(parser: *Parser, comptime context: ElementContext) Error!?as
         .{ .jsx_closing_fragment = .{} },
         .{ .start = closing_start, .end = closing_end },
     );
-    return try parser.finishAt(start, closing, .{ .jsx_fragment = .{
+    return try parser.tree.addNode(.{ .jsx_fragment = .{
         .opening_fragment = opening,
         .children = children,
         .closing_fragment = closing,
-    } });
+    } }, .{ .start = start, .end = closing_end });
 }
 
 // https://react.github.io/jsx/#prod-JSXSelfClosingElement
@@ -328,9 +327,8 @@ fn parseJsxAttribute(parser: *Parser) Error!?ast.NodeIndex {
         try parseJsxAttributeValue(parser) orelse return null
     else
         .null;
-    return try parser.finishAt(
+    return try parser.finish(
         parser.tree.span(name).start,
-        if (value != .null) value else name,
         .{ .jsx_attribute = .{ .name = name, .value = value } },
     );
 }
@@ -387,7 +385,7 @@ fn parseJsxName(
             "Expected an identifier after ':' in the " ++ @tagName(owner) ++ " name",
             "Write a namespaced name as 'namespace:name'",
         ) orelse return null;
-        return try parser.finishAt(start, local, .{
+        return try parser.finish(start, .{
             .jsx_namespaced_name = .{ .namespace = name, .name = local },
         });
     }
@@ -398,7 +396,7 @@ fn parseJsxName(
             "Expected an identifier after '.' in the element name",
             "Write a member name as 'object.property'",
         ) orelse return null;
-        name = try parser.finishAt(start, property, .{
+        name = try parser.finish(start, .{
             .jsx_member_expression = .{ .object = name, .property = property },
         });
     };

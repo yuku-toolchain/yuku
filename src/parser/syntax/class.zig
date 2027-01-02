@@ -29,7 +29,7 @@ pub fn parseDecorators(parser: *Parser, leading: ast.IndexRange) Error!?ast.Inde
         const start = try parser.take(.at) orelse return null;
         const expression = try expressions.parseLeftHandSideExpression(parser, .decorator) orelse
             return null;
-        try decorators.append(try parser.finishAt(start, expression, .{
+        try decorators.append(try parser.finish(start, .{
             .decorator = .{ .expression = expression },
         }));
     }
@@ -88,7 +88,7 @@ pub fn parseClass(
         );
     }
 
-    const type_parameters: ast.NodeIndex = if (is_ts) try ts.parseTypeParameters(parser) else .null;
+    const type_parameters = try ts.parseTypeParameters(parser);
 
     // `extends Base<T> {` rewinds the instantiation expression and leaves `<T>` here
     var super_class: ast.NodeIndex = .null;
@@ -415,7 +415,7 @@ fn parseMethodDefinition(
     const is_ts = parser.tree.isTs();
     const function_start = parser.current_token.span.start;
 
-    const type_parameters: ast.NodeIndex = if (is_ts) try ts.parseTypeParameters(parser) else .null;
+    const type_parameters = try ts.parseTypeParameters(parser);
     if (kind == .constructor and type_parameters != .null) try parser.report(
         parser.tree.span(type_parameters),
         "Type parameters cannot appear on a constructor declaration",
@@ -429,16 +429,10 @@ fn parseMethodDefinition(
     ) orelse return null;
     _ = try functions.checkAccessorArity(parser, kind, params);
 
-    var end = parser.tree.span(params).end;
-    var return_type: ast.NodeIndex = .null;
-    if (is_ts and parser.at(.colon)) {
-        return_type = try ts.parseReturnTypeAnnotation(parser) orelse return null;
-        end = parser.tree.span(return_type).end;
-    }
+    const return_type = try ts.parseReturnTypeAnnotation(parser) orelse return null;
 
     const body = try functions.parseFunctionBody(parser, .optional) orelse return null;
     if (body != .null) {
-        end = parser.tree.span(body).end;
         // an abstract constructor is already reported as a misplaced modifier
         if (modifiers.abstract and kind != .constructor) try parser.report(
             parser.tree.span(body),
@@ -452,12 +446,12 @@ fn parseMethodDefinition(
             .{ .help = "Remove the body, or remove the 'abstract' modifier" },
         );
     } else if (is_ts) {
-        end = try parser.eatSemicolon(end) orelse return null;
+        try parser.eatSemicolon() orelse return null;
     } else {
         return parser.failExpected("Expected '{' to start the method body", .{});
     }
 
-    const function = try parser.tree.addNode(.{ .function = .{
+    const function = try parser.finish(function_start, .{ .function = .{
         .type = if (body == .null) .ts_empty_body_function_expression else .function_expression,
         .id = .null,
         .generator = modifiers.generator,
@@ -466,9 +460,9 @@ fn parseMethodDefinition(
         .body = body,
         .type_parameters = type_parameters,
         .return_type = return_type,
-    } }, .{ .start = function_start, .end = end });
+    } });
 
-    return try parser.tree.addNode(.{ .method_definition = .{
+    return try parser.finish(start, .{ .method_definition = .{
         .decorators = decorators,
         .key = key,
         .value = function,
@@ -479,7 +473,7 @@ fn parseMethodDefinition(
         .optional = modifiers.optional,
         .abstract = modifiers.abstract,
         .accessibility = modifiers.accessibility,
-    } }, .{ .start = start, .end = end });
+    } });
 }
 
 fn parsePropertyDefinition(
@@ -492,13 +486,7 @@ fn parsePropertyDefinition(
 ) Error!?ast.NodeIndex {
     if (!computed) try validateElementName(parser, key, modifiers.static, .field);
 
-    var end = parser.prev_token_end;
-
-    var type_annotation: ast.NodeIndex = .null;
-    if (parser.tree.isTs() and parser.at(.colon)) {
-        type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
-        end = parser.tree.span(type_annotation).end;
-    }
+    const type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
 
     var value: ast.NodeIndex = .null;
     if (try parser.eat(.assign) orelse return null) {
@@ -509,7 +497,6 @@ fn parsePropertyDefinition(
         defer parser.leaveFunction(outer);
 
         value = try expressions.parseAssignment(parser) orelse return null;
-        end = parser.tree.span(value).end;
 
         if (modifiers.abstract) try parser.report(
             parser.tree.span(value),
@@ -528,13 +515,11 @@ fn parsePropertyDefinition(
         value != .null,
     );
 
-    if (try parser.eat(.semicolon) orelse return null) {
-        end = parser.prev_token_end;
-    } else if (!parser.canInsertSemicolon()) {
+    if (!(try parser.eat(.semicolon) orelse return null) and !parser.canInsertSemicolon()) {
         return parser.failExpected("Expected ';' after the class field", .{});
     }
 
-    return try parser.tree.addNode(.{ .property_definition = .{
+    return try parser.finish(start, .{ .property_definition = .{
         .decorators = decorators,
         .key = key,
         .value = value,
@@ -549,7 +534,7 @@ fn parsePropertyDefinition(
         .readonly = modifiers.readonly,
         .abstract = modifiers.abstract,
         .accessibility = modifiers.accessibility,
-    } }, .{ .start = start, .end = end });
+    } });
 }
 
 fn detectConstructor(parser: *Parser, key: ast.NodeIndex, modifiers: *Modifiers) Error!void {

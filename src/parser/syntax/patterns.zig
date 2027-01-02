@@ -38,13 +38,9 @@ fn parseDestructuringPattern(parser: *Parser) Error!?ast.NodeIndex {
 pub fn parseBindingRestElement(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.spread) orelse return null;
     const argument = try parseBindingPattern(parser) orelse return null;
-    const type_annotation: ast.NodeIndex = if (parser.tree.isTs() and parser.at(.colon))
-        try ts.parseTypeAnnotation(parser) orelse return null
-    else
-        .null;
+    const type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
 
-    const last = if (type_annotation != .null) type_annotation else argument;
-    return try parser.finishAt(start, last, .{
+    return try parser.finish(start, .{
         .binding_rest_element = .{ .argument = argument, .type_annotation = type_annotation },
     });
 }

@@ -1,8 +1,8 @@
 test/parser/misc/js
 ===================
-Passed:       80/80 (100.00%)
+Passed:       82/82 (100.00%)
 Failed:       0
-AST mismatch: 0/80
+AST mismatch: 0/82
 
 ✓ test/parser/misc/js/accessor-line-terminator.js
 ✓ test/parser/misc/js/arrow-parameter-parenthesized-with-computed-key.js
@@ -179,7 +179,18 @@ error: Expected 'class' after the decorators, but found 'const'
 ✓ test/parser/misc/js/dynamic-import-in-script.js
 ✓ test/parser/misc/js/dynamic-import.module.js
 ✓ test/parser/misc/js/escaped-dollar-underscore-identifier.js
+✓ test/parser/misc/js/export-async-line-terminator-invalid.module.js
+error: Expected a declaration after 'export', but found 'async'
+   |
+ 1 | export async
+   |        ^^^^^
+ 2 | function f() {}
+   |
+   = help: Write 'async function' on one line
+
+
 ✓ test/parser/misc/js/export-default-async-linebreak.module.js
+✓ test/parser/misc/js/export-default-line-terminator-async-function.module.js
 ✓ test/parser/misc/js/export-default-using.module.js
 error: Expected ';' after the statement, but found 'resource'
    |

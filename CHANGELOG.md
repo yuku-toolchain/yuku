@@ -2,6 +2,23 @@
 
 What changed in each release of Yuku, newest first. Releases up to 0.14.0 are listed on [GitHub](https://github.com/yuku-toolchain/yuku/releases).
 
+## 0.31.0
+
+### Breaking
+
+- `TSQualifiedName.right` can be a `PrivateIdentifier`, as in `typeof this.#a`, so check its `type` where you took it for an identifier, and in Zig switch on `.identifier_name` and `.private_identifier` (#352 by @hax)
+
+### Changes
+
+- Private names parse in type queries, as in `let b: typeof this.#a`, and with `semanticErrors` one that no enclosing class declares reports an error (#352 by @hax)
+- Ambient modules take import attributes, as in `declare module "*" with { type: "css" } {}`, and `TSModuleDeclaration` has them as `attributes` (#357 by @hax)
+- Minifying keeps `true` and `false` in ambient code such as `declare const a = true`, where TypeScript rejects `!0` (#354 by @hax)
+- Renaming an exported declaration in a `.d.ts` file adds the `declare` it needs, so renaming `A` in `export class A {}` gives `declare class B {}` and `export { B as A };` (#355 by @hax)
+- `print` keeps the parentheses around a cast in a destructuring target with a default, as in `[(a as T) = b] = c`, where it printed invalid code before (#353 by @hax)
+- `print` no longer adds parentheses around a cast in an assignment target's computed key, as in `a[[b as T]] = c` (#363 by @arshad-yaseen)
+- A function whose body has a syntax error ends where parsing stopped, not before its body (#363 by @arshad-yaseen)
+- Importing `yuku` on Bun no longer loads its WebAssembly when the addon runs, which saves about 5 MB (#358 by @izaakschroeder)
+
 ## 0.30.2
 
 ### Changes
