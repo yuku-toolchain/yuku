@@ -21,13 +21,13 @@ fn parseDestructuringPattern(parser: *Parser) Error!?ast.NodeIndex {
             const literal = try grammar.parseBracketed(parser, .array) orelse return null;
             const span = literal.span();
             const pattern = try grammar.arrayToPattern(parser, literal.elements, span, .binding);
-            return try parser.tree.addNode(.{ .array_pattern = pattern }, span);
+            return try parser.tree.addNode(.array_pattern, pattern, span);
         },
         .left_brace => {
             const literal = try grammar.parseBracketed(parser, .object) orelse return null;
             const span = literal.span();
             const pattern = try grammar.objectToPattern(parser, literal.elements, span, .binding);
-            return try parser.tree.addNode(.{ .object_pattern = pattern }, span);
+            return try parser.tree.addNode(.object_pattern, pattern, span);
         },
         else => {
             return parser.failExpected("Expected an identifier or a destructuring pattern", .{});
@@ -40,8 +40,9 @@ pub fn parseBindingRestElement(parser: *Parser) Error!?ast.NodeIndex {
     const argument = try parseBindingPattern(parser) orelse return null;
     const type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
 
-    return try parser.finish(start, .{
-        .binding_rest_element = .{ .argument = argument, .type_annotation = type_annotation },
+    return try parser.finish(start, .binding_rest_element, .{
+        .argument = argument,
+        .type_annotation = type_annotation,
     });
 }
 

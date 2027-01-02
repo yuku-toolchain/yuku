@@ -27,8 +27,8 @@ pub fn parseJsxElement(parser: *Parser, comptime context: ElementContext) Error!
     if (next.tag == .greater_than) return parseJsxFragment(parser, context);
 
     const opening = try parseJsxOpeningElement(parser, context) orelse return null;
-    const opening_data = parser.tree.data(opening).jsx_opening_element;
-    var children: ast.IndexRange = .empty;
+    const opening_data = parser.tree.get(.jsx_opening_element, opening);
+    var children: ast.NodeList = .empty;
     var closing: ast.NodeIndex = .null;
     if (!opening_data.self_closing) {
         children = try parseJsxChildren(parser, opening) orelse return null;
@@ -36,11 +36,11 @@ pub fn parseJsxElement(parser: *Parser, comptime context: ElementContext) Error!
             return null;
     }
     const last = if (closing != .null) closing else opening;
-    return try parser.tree.addNode(.{ .jsx_element = .{
+    return try parser.tree.addNode(.jsx_element, .{
         .opening_element = opening,
         .children = children,
         .closing_element = closing,
-    } }, .{ .start = start, .end = parser.tree.span(last).end });
+    }, .{ .start = start, .end = parser.tree.span(last).end });
 }
 
 // https://react.github.io/jsx/#prod-JSXFragment
@@ -51,7 +51,8 @@ fn parseJsxFragment(parser: *Parser, comptime context: ElementContext) Error!?as
     std.debug.assert(parser.at(.greater_than));
     const opening_end = parser.current_token.span.end;
     const opening = try parser.tree.addNode(
-        .{ .jsx_opening_fragment = .{} },
+        .jsx_opening_fragment,
+        .{},
         .{ .start = start, .end = opening_end },
     );
     const children = try parseJsxChildren(parser, opening) orelse return null;
@@ -66,14 +67,15 @@ fn parseJsxFragment(parser: *Parser, comptime context: ElementContext) Error!?as
     try exitJsxElement(parser, context) orelse return null;
 
     const closing = try parser.tree.addNode(
-        .{ .jsx_closing_fragment = .{} },
+        .jsx_closing_fragment,
+        .{},
         .{ .start = closing_start, .end = closing_end },
     );
-    return try parser.tree.addNode(.{ .jsx_fragment = .{
+    return try parser.tree.addNode(.jsx_fragment, .{
         .opening_fragment = opening,
         .children = children,
         .closing_fragment = closing,
-    } }, .{ .start = start, .end = closing_end });
+    }, .{ .start = start, .end = closing_end });
 }
 
 // https://react.github.io/jsx/#prod-JSXSelfClosingElement
@@ -100,12 +102,12 @@ fn parseJsxOpeningElement(
         return null;
     if (self_closing) try exitJsxElement(parser, context) orelse return null;
 
-    return try parser.tree.addNode(.{ .jsx_opening_element = .{
+    return try parser.tree.addNode(.jsx_opening_element, .{
         .name = name,
         .attributes = attributes,
         .self_closing = self_closing,
         .type_arguments = type_arguments,
-    } }, .{ .start = start, .end = end });
+    }, .{ .start = start, .end = end });
 }
 
 // https://react.github.io/jsx/#prod-JSXClosingElement
@@ -148,7 +150,8 @@ fn parseJsxClosingElement(
         });
     }
     return try parser.tree.addNode(
-        .{ .jsx_closing_element = .{ .name = name } },
+        .jsx_closing_element,
+        .{ .name = name },
         .{ .start = start, .end = end },
     );
 }
@@ -206,7 +209,7 @@ fn jsxNamesMatch(tree: *const ast.Tree, opening: ast.NodeIndex, closing: ast.Nod
 }
 
 // https://react.github.io/jsx/#prod-JSXChildren
-fn parseJsxChildren(parser: *Parser, opening: ast.NodeIndex) Error!?ast.IndexRange {
+fn parseJsxChildren(parser: *Parser, opening: ast.NodeIndex) Error!?ast.NodeList {
     const children = parser.list();
     defer children.deinit();
 
@@ -223,10 +226,10 @@ fn parseJsxChildren(parser: *Parser, opening: ast.NodeIndex) Error!?ast.IndexRan
             }
         }
         const text = parser.lexer.reScanJsxText(scan_from);
-        if (text.len() > 0) try children.append(try parser.tree.addNode(.{ .jsx_text = .{
+        if (text.len() > 0) try children.append(try parser.tree.addNode(.jsx_text, .{
             .value = try parser.jsxValue(text.span.start, text.span.end),
             .raw = parser.tree.sourceSlice(text.span.start, text.span.end),
-        } }, text.span));
+        }, text.span));
         try parser.advanceWithRescannedToken(text) orelse return null;
 
         const child = switch (parser.current_token.tag) {
@@ -291,20 +294,21 @@ pub fn parseJsxBraces(
     );
     if (in_tag) try parser.advance() orelse return null;
 
-    if (is_spread) return try parser.tree.addNode(if (place == .child)
-        .{ .jsx_spread_child = .{ .expression = expression } }
+    if (is_spread) return try if (place == .child)
+        parser.tree.addNode(.jsx_spread_child, .{ .expression = expression }, span)
     else
-        .{ .jsx_spread_attribute = .{ .argument = expression } }, span);
-    return try parser.tree.addNode(.{ .jsx_expression_container = .{
+        parser.tree.addNode(.jsx_spread_attribute, .{ .argument = expression }, span);
+    return try parser.tree.addNode(.jsx_expression_container, .{
         .expression = if (expression != .null) expression else try parser.tree.addNode(
-            .{ .jsx_empty_expression = .{} },
+            .jsx_empty_expression,
+            .{},
             .{ .start = span.start + 1, .end = span.end - 1 },
         ),
-    } }, span);
+    }, span);
 }
 
 // https://react.github.io/jsx/#prod-JSXAttributes
-fn parseJsxAttributes(parser: *Parser) Error!?ast.IndexRange {
+fn parseJsxAttributes(parser: *Parser) Error!?ast.NodeList {
     const attributes = parser.list();
     defer attributes.deinit();
     while (parser.at(.jsx_identifier) or parser.at(.left_brace)) {
@@ -329,7 +333,8 @@ fn parseJsxAttribute(parser: *Parser) Error!?ast.NodeIndex {
         .null;
     return try parser.finish(
         parser.tree.span(name).start,
-        .{ .jsx_attribute = .{ .name = name, .value = value } },
+        .jsx_attribute,
+        .{ .name = name, .value = value },
     );
 }
 
@@ -339,15 +344,15 @@ fn parseJsxAttributeValue(parser: *Parser) Error!?ast.NodeIndex {
         .string_literal => {
             const span = parser.current_token.span;
             try parser.advance() orelse return null;
-            return try parser.tree.addNode(.{ .string_literal = .{
+            return try parser.tree.addNode(.string_literal, .{
                 .value = try parser.jsxValue(span.start + 1, span.end - 1),
                 .raw = parser.tree.sourceSlice(span.start, span.end),
-            } }, span);
+            }, span);
         },
         .left_brace => {
             const container = try parseJsxBraces(parser, .attribute_value) orelse return null;
-            const expression = parser.tree.data(container).jsx_expression_container.expression;
-            if (parser.tree.data(expression) == .jsx_empty_expression) return parser.fail(
+            const expression = parser.tree.get(.jsx_expression_container, container).expression;
+            if (parser.tree.tag(expression) == .jsx_empty_expression) return parser.fail(
                 parser.tree.span(container),
                 "A JSX attribute value cannot be an empty expression",
                 .{ .help = "Add an expression inside the braces, or use a string" },
@@ -385,8 +390,9 @@ fn parseJsxName(
             "Expected an identifier after ':' in the " ++ @tagName(owner) ++ " name",
             "Write a namespaced name as 'namespace:name'",
         ) orelse return null;
-        return try parser.finish(start, .{
-            .jsx_namespaced_name = .{ .namespace = name, .name = local },
+        return try parser.finish(start, .jsx_namespaced_name, .{
+            .namespace = name,
+            .name = local,
         });
     }
     if (owner == .element) while (parser.at(.dot)) {
@@ -396,8 +402,9 @@ fn parseJsxName(
             "Expected an identifier after '.' in the element name",
             "Write a member name as 'object.property'",
         ) orelse return null;
-        name = try parser.finish(start, .{
-            .jsx_member_expression = .{ .object = name, .property = property },
+        name = try parser.finish(start, .jsx_member_expression, .{
+            .object = name,
+            .property = property,
         });
     };
     return name;
@@ -412,7 +419,8 @@ fn parseJsxIdentifier(
     if (token.tag != .jsx_identifier) return parser.failExpected(message, .{ .help = help });
 
     const identifier = try parser.tree.addNode(
-        .{ .jsx_identifier = .{ .name = try parser.identifierName(token) } },
+        .jsx_identifier,
+        .{ .name = try parser.identifierName(token) },
         token.span,
     );
     try parser.advance() orelse return null;

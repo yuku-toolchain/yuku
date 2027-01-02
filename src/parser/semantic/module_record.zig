@@ -94,8 +94,8 @@ pub const Flags = packed struct(u8) {
 
 /// The records of one module, in the tree arena.
 pub const Records = struct {
-    imports: []const Import,
-    exports: []const Export,
+    imports: []Import,
+    exports: []Export,
     flags: Flags,
 };
 
@@ -110,7 +110,7 @@ pub fn collect(tree: *ast.Tree, sem: *const Semantic) Allocator.Error!Records {
         .exports_implicitly = binder.exportsImplicitly(tree),
     };
 
-    const body = tree.extra(tree.data(tree.root).program.body);
+    const body = tree.extra(tree.get(.program, tree.root).body);
     for (body) |statement| try collector.statement(statement);
     try collector.sweep();
     // in a script, `declare module "m"` declares `m` instead
@@ -270,7 +270,7 @@ const Collector = struct {
 
         const has_source = decl.source != .null;
         const specifier = if (has_source) self.stringOf(decl.source) else ast.String.empty;
-        if (has_source and decl.specifiers.len == 0) return self.imports.append(self.allocator, .{
+        if (has_source and decl.specifiers == .empty) return self.imports.append(self.allocator, .{
             .kind = .side_effect,
             .specifier = specifier,
             .type_only = type_only,
@@ -302,7 +302,7 @@ const Collector = struct {
     ) Allocator.Error!void {
         switch (self.tree.data(declaration)) {
             .variable_declaration => |decl| for (self.tree.extra(decl.declarators)) |declarator| {
-                const id = self.tree.data(declarator).variable_declarator.id;
+                const id = self.tree.get(.variable_declarator, declarator).id;
                 try self.patternNames(id, type_only);
             },
             inline .function, .class, .ts_enum_declaration => |decl| {
@@ -314,11 +314,11 @@ const Collector = struct {
             .ts_module_declaration => |decl| {
                 var head = decl.id;
                 if (head == .null) return;
-                while (self.tree.data(head) == .ts_qualified_name) {
-                    head = self.tree.data(head).ts_qualified_name.left;
+                while (self.tree.tag(head) == .ts_qualified_name) {
+                    head = self.tree.get(.ts_qualified_name, head).left;
                 }
                 // ambient module ids are string literals, not bindings
-                if (self.tree.data(head) == .binding_identifier) {
+                if (self.tree.tag(head) == .binding_identifier) {
                     try self.exportLocal(head, type_only);
                 }
             },
@@ -350,7 +350,7 @@ const Collector = struct {
     }
 
     fn exportLocal(self: *Collector, binding: NodeIndex, type_only: bool) Allocator.Error!void {
-        const name = self.tree.data(binding).binding_identifier.name;
+        const name = self.tree.get(.binding_identifier, binding).name;
         try self.exports.append(self.allocator, .{
             .kind = .named,
             .name = name,
@@ -362,50 +362,54 @@ const Collector = struct {
 
     fn sweep(self: *Collector) Allocator.Error!void {
         const tree = self.tree;
-        for (tree.nodes.items(.data), 0..) |data, i| {
+        for (1..tree.nodes.items.len) |i| {
             const index: NodeIndex = @fromBackingInt(@intCast(i));
-            switch (data) {
-                .import_expression => |expr| if (self.literal(expr.source)) |specifier| {
+            switch (tree.tag(index)) {
+                .import_expression => {
+                    const expr = tree.get(.import_expression, index);
                     try self.imports.append(self.allocator, .{
                         .kind = .dynamic,
-                        .specifier = specifier,
+                        .specifier = self.literal(expr.source) orelse continue,
                         .phase = expr.phase,
                         .node = index,
                     });
                 },
-                .call_expression => |call| if (self.requireSpecifier(call)) |specifier| {
+                .call_expression => {
+                    const call = tree.get(.call_expression, index);
                     try self.imports.append(self.allocator, .{
                         .kind = .require,
-                        .specifier = specifier,
+                        .specifier = self.requireSpecifier(call) orelse continue,
                         .node = index,
                     });
                 },
-                .meta_property => |meta| {
-                    if (meta.meta == .null or tree.data(meta.meta) != .identifier_name) continue;
-                    const head = tree.string(tree.data(meta.meta).identifier_name.name);
+                .meta_property => {
+                    const meta = tree.get(.meta_property, index).meta;
+                    if (meta == .null or tree.tag(meta) != .identifier_name) continue;
+                    const head = tree.string(tree.get(.identifier_name, meta).name);
                     if (std.mem.eql(u8, head, "import")) self.flags.uses_import_meta = true;
                 },
                 else => {},
             }
         }
 
-        for (self.sem.references) |ref| {
-            if (ref.symbol != .none or ref.flags.type_position) continue;
-            const name = tree.string(ref.name);
-            inline for (.{ "require", "module", "exports" }) |free| {
-                if (std.mem.eql(u8, name, free)) @field(self.flags, "uses_" ++ free) = true;
-            }
+        inline for (.{ "require", "module", "exports" }) |name| {
+            @field(self.flags, "uses_" ++ name) = self.isFree(name);
         }
+    }
+
+    fn isFree(self: *const Collector, text: []const u8) bool {
+        const name = self.sem.texts.find(text) orelse return false;
+        for (self.sem.references) |ref| {
+            if (ref.name == name and ref.symbol == .none and !ref.flags.type_position) return true;
+        }
+        return false;
     }
 
     // the specifier of a `require("m")` call, which a local binding named `require` makes an
     // ordinary call
     fn requireSpecifier(self: *const Collector, call: ast.CallExpression) ?ast.String {
-        if (call.callee == .null) return null;
-        const callee = switch (self.tree.data(call.callee)) {
-            .identifier_reference => |callee| callee,
-            else => return null,
-        };
+        if (self.tree.tag(call.callee) != .identifier_reference) return null;
+        const callee = self.tree.get(.identifier_reference, call.callee);
         if (!std.mem.eql(u8, self.tree.string(callee.name), "require")) return null;
         if (self.sem.symbolOf(call.callee) != null) return null;
         const arguments = self.tree.extra(call.arguments);
@@ -414,7 +418,7 @@ const Collector = struct {
 
     fn symbolAt(self: *const Collector, binding: NodeIndex) SymbolId {
         if (binding == .null) return .none;
-        return self.moduleBinding(self.tree.data(binding).binding_identifier.name);
+        return self.moduleBinding(self.tree.get(.binding_identifier, binding).name);
     }
 
     fn moduleBinding(self: *const Collector, name: ast.String) SymbolId {

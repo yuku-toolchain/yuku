@@ -86,7 +86,7 @@ pub fn parseFunction(
     else
         .function_declaration;
 
-    return try parser.finish(start, .{ .function = .{
+    return try parser.finish(start, .function, .{
         .type = function_type,
         .id = id,
         .generator = is_generator,
@@ -96,7 +96,7 @@ pub fn parseFunction(
         .body = body,
         .type_parameters = type_parameters,
         .return_type = return_type,
-    } });
+    });
 }
 
 /// `async [no LineTerminator here] function`
@@ -133,7 +133,7 @@ fn parseBlockFunctionBody(parser: *Parser) Error!?ast.NodeIndex {
         "Expected '}' to close the function body",
         "Check that every '{' in the function has a matching '}'",
     )) return null;
-    return try parser.finish(start, .{ .function_body = .{ .body = body } });
+    return try parser.finish(start, .function_body, .{ .body = body });
 }
 
 pub fn parseFormalParameters(
@@ -154,14 +154,14 @@ pub fn parseFormalParameters(
     while (!parser.at(.right_paren) and !parser.at(.eof)) {
         const param_start = parser.current_token.span.start;
 
-        const decorators: ast.IndexRange = if (is_ts and parser.at(.at))
+        const decorators: ast.NodeList = if (is_ts and parser.at(.at))
             try class.parseDecorators(parser, .empty) orelse return null
         else
             .empty;
 
         if (parser.at(.spread)) {
             rest = try patterns.parseBindingRestElement(parser) orelse .null;
-            if (rest != .null) ts.applyDecoratorsToPattern(parser, rest, decorators);
+            if (rest != .null) try ts.applyDecoratorsToPattern(parser, rest, decorators);
 
             if (parser.at(.comma) and rest != .null) {
                 const is_trailing = parser.peekAhead().tag == .right_paren;
@@ -198,17 +198,17 @@ pub fn parseFormalParameters(
     if (!try parser.expect(.right_paren, "Expected ')' to close the parameter list", null)) {
         return null;
     }
-    return try parser.finish(start, .{ .formal_parameters = .{
+    return try parser.finish(start, .formal_parameters, .{
         .items = try items.finish(),
         .rest = rest,
         .kind = kind,
-    } });
+    });
 }
 
 fn parseFormalParameter(
     parser: *Parser,
     allow_parameter_properties: bool,
-    decorators: ast.IndexRange,
+    decorators: ast.NodeList,
     start: u32,
 ) Error!?ast.NodeIndex {
     const is_ts = parser.tree.isTs();
@@ -235,30 +235,32 @@ fn parseFormalParameter(
 
     if (is_ts) {
         if (try parser.eat(.question) orelse return null) {
-            ts.markPatternOptional(parser, pattern, parser.prev_token_end);
+            try ts.markPatternOptional(parser, pattern, parser.prev_token_end);
         }
         pattern = try ts.parsePatternTypeAnnotation(parser, pattern) orelse return null;
     }
 
     if (try parser.eat(.assign) orelse return null) {
         const default_value = try expressions.parseAssignment(parser) orelse return null;
-        pattern = try parser.finish(parser.tree.span(pattern).start, .{
-            .assignment_pattern = .{ .left = pattern, .right = default_value },
+        pattern = try parser.finish(parser.tree.span(pattern).start, .assignment_pattern, .{
+            .left = pattern,
+            .right = default_value,
         });
     }
 
-    if (is_property) return try parser.finish(start, .{ .ts_parameter_property = .{
+    if (is_property) return try parser.finish(start, .ts_parameter_property, .{
         .decorators = decorators,
         .parameter = pattern,
         .override = modifiers.override,
         .readonly = modifiers.readonly,
         .accessibility = modifiers.accessibility,
-    } });
+    });
 
-    ts.applyDecoratorsToPattern(parser, pattern, decorators);
+    try ts.applyDecoratorsToPattern(parser, pattern, decorators);
 
     return try parser.tree.addNode(
-        .{ .formal_parameter = .{ .pattern = pattern } },
+        .formal_parameter,
+        .{ .pattern = pattern },
         parser.tree.span(pattern),
     );
 }
@@ -274,11 +276,11 @@ pub fn checkAccessorArity(parser: *Parser, kind: anytype, params: ast.NodeIndex)
         else => return true,
     };
 
-    const data = parser.tree.data(params).formal_parameters;
+    const data = parser.tree.get(.formal_parameters, params);
     const items = parser.tree.extra(data.items);
     const has_this = items.len > 0 and
-        parser.tree.data(parser.tree.data(items[0]).formal_parameter.pattern) == .ts_this_parameter;
-    const arity = data.items.len - @intFromBool(has_this);
+        parser.tree.tag(parser.tree.get(.formal_parameter, items[0]).pattern) == .ts_this_parameter;
+    const arity = items.len - @intFromBool(has_this);
     if (arity == arity_expected and data.rest == .null) return true;
 
     try parser.report(parser.tree.span(params), message, .{ .help = help });
@@ -289,10 +291,10 @@ pub fn checkAccessorArity(parser: *Parser, kind: anytype, params: ast.NodeIndex)
 fn parseThisParameter(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.this) orelse return null;
     const type_annotation = try ts.parseTypeAnnotation(parser) orelse return null;
-    const this_param = try parser.finish(start, .{
-        .ts_this_parameter = .{ .type_annotation = type_annotation },
+    const this_param = try parser.finish(start, .ts_this_parameter, .{
+        .type_annotation = type_annotation,
     });
-    return try parser.finish(start, .{ .formal_parameter = .{ .pattern = this_param } });
+    return try parser.finish(start, .formal_parameter, .{ .pattern = this_param });
 }
 
 // `constructor(readonly)` names a parameter, not a modifier

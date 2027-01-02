@@ -345,7 +345,7 @@ comptime {
         const T = @FieldType(ast.NodeData, tag);
         for (@typeInfo(@TypeOf(@field(fields, tag))).@"struct".field_names) |name| {
             const Child = @FieldType(T, name);
-            std.debug.assert(Child == ast.NodeIndex or Child == ast.IndexRange);
+            std.debug.assert(Child == ast.NodeIndex or Child == ast.NodeList);
         }
     }
 }

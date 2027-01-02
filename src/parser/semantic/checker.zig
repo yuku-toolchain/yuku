@@ -73,7 +73,7 @@ pub const Checker = struct {
             try self.report(node, message, .{});
         }
 
-        try self.checkRedeclaration(node, name, flags, ctx);
+        try self.checkRedeclaration(node, flags, ctx);
 
         switch (ctx.symbols.export_state) {
             .named => try self.recordExportedName(name, node, ctx, exportForm(flags, ctx)),
@@ -85,11 +85,11 @@ pub const Checker = struct {
     fn checkRedeclaration(
         self: *Self,
         node: NodeIndex,
-        name: []const u8,
         flags: Symbol.Flags,
         ctx: *Ctx,
     ) Error!void {
         const symbols = &ctx.symbols;
+        const name = symbols.name;
         const pending = symbols.pending;
         const target = pending.scope;
 
@@ -99,7 +99,7 @@ pub const Checker = struct {
             if (pending.conflicts(existing) and !(self.plain_functions.contains(node) and
                 self.plain_functions.contains(symbols.firstDeclOf(sym))))
             {
-                return self.reportRedeclaration(name, node, sym, ctx);
+                return self.reportRedeclaration(node, sym, ctx);
             }
 
             // duplicate params are legal only in sloppy simple-parameter-list functions (15.1.1)
@@ -110,7 +110,7 @@ pub const Checker = struct {
                         params.kind == .unique_formal_parameters or
                         params.kind == .arrow_formal_parameters or
                         static_semantics.findNonSimpleParameter(ctx.tree, params) != null;
-                    if (must_be_unique) try self.reportRedeclaration(name, node, sym, ctx);
+                    if (must_be_unique) try self.reportRedeclaration(node, sym, ctx);
                 }
             }
         }
@@ -128,9 +128,9 @@ pub const Checker = struct {
                 else => false,
             };
             if (outer_holds_signature) {
-                if (symbols.ownBinding(outer, name)) |sym| {
+                if (symbols.own(outer, name)) |sym| {
                     if (pending.conflicts(symbols.symbol(sym).flags)) {
-                        try self.reportRedeclaration(name, node, sym, ctx);
+                        try self.reportRedeclaration(node, sym, ctx);
                     }
                 }
             }
@@ -142,13 +142,13 @@ pub const Checker = struct {
             var iter = ctx.scope.ancestors(ctx.scope.current);
             while (iter.next()) |scope_id| {
                 if (scope_id == target) break;
-                const sym = symbols.ownBinding(scope_id, name) orelse continue;
+                const sym = symbols.own(scope_id, name) orelse continue;
                 const existing = symbols.symbol(sym).flags;
                 // a var may collide with a simple catch parameter, the annex B.3.4 carve-out
                 if (existing.isBlockScopedLike() or (existing.catch_var and
                     !binder.isSimpleCatch(ctx.tree, ctx.scope.get(scope_id))))
                 {
-                    try self.reportRedeclaration(name, node, sym, ctx);
+                    try self.reportRedeclaration(node, sym, ctx);
                     break;
                 }
             }
@@ -269,7 +269,7 @@ pub const Checker = struct {
         };
         if (params_index == .null) return;
 
-        const params = ctx.tree.data(params_index).formal_parameters;
+        const params = ctx.tree.get(.formal_parameters, params_index);
         if (static_semantics.findNonSimpleParameter(ctx.tree, params)) |param| {
             const message = "'use strict' directive cannot be used with non-simple parameter list";
             try self.report(node, message, .{
@@ -388,7 +388,7 @@ pub const Checker = struct {
         _: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        if (expr.operator == .in and ctx.tree.data(expr.left) == .private_identifier) {
+        if (expr.operator == .in and ctx.tree.tag(expr.left) == .private_identifier) {
             try self.checkPrivateName(expr.left, ctx);
         }
     }
@@ -401,8 +401,8 @@ pub const Checker = struct {
     ) Error!void {
         if (expr.operator != .delete) return;
         var target = static_semantics.unwrapParens(ctx.tree, expr.argument);
-        if (ctx.tree.data(target) == .chain_expression) {
-            const chain = ctx.tree.data(target).chain_expression;
+        if (ctx.tree.tag(target) == .chain_expression) {
+            const chain = ctx.tree.get(.chain_expression, target);
             target = static_semantics.unwrapParens(ctx.tree, chain.expression);
         }
 
@@ -413,7 +413,7 @@ pub const Checker = struct {
                 try self.report(node, message, .{});
             },
             .member_expression => |m| {
-                if (!m.computed and ctx.tree.data(m.property) == .private_identifier) {
+                if (!m.computed and ctx.tree.tag(m.property) == .private_identifier) {
                     const message =
                         "The operand of a 'delete' operator cannot be a private identifier";
                     try self.report(node, message, .{});
@@ -432,8 +432,8 @@ pub const Checker = struct {
     ) Error!void {
         var first_proto: ?NodeIndex = null;
         for (ctx.tree.extra(obj.properties)) |child| {
-            if (ctx.tree.data(child) != .object_property) continue;
-            const prop = ctx.tree.data(child).object_property;
+            if (ctx.tree.tag(child) != .object_property) continue;
+            const prop = ctx.tree.get(.object_property, child);
             if (prop.computed or prop.method or prop.shorthand or prop.kind != .init) continue;
             const pn = static_semantics.propName(ctx.tree, prop.key) orelse continue;
             if (!pn.eql("__proto__")) continue;
@@ -456,7 +456,7 @@ pub const Checker = struct {
         node: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        if (ctx.tree.data(expr.callee) == .super) try self.checkSuperCall(node, ctx);
+        if (ctx.tree.tag(expr.callee) == .super) try self.checkSuperCall(node, ctx);
     }
 
     fn checkSuperCall(self: *Self, node: NodeIndex, ctx: *Ctx) Error!void {
@@ -469,7 +469,7 @@ pub const Checker = struct {
             else => false,
         };
         const class: ?ast.Class = if (in_constructor) while (above.next()) |i| {
-            if (ctx.tree.data(i) == .class) break ctx.tree.data(i).class;
+            if (ctx.tree.tag(i) == .class) break ctx.tree.get(.class, i);
         } else null else null;
 
         if (class == null) {
@@ -491,8 +491,8 @@ pub const Checker = struct {
         node: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        const on_super = ctx.tree.data(expr.object) == .super;
-        const private = !expr.computed and ctx.tree.data(expr.property) == .private_identifier;
+        const on_super = ctx.tree.tag(expr.object) == .super;
+        const private = !expr.computed and ctx.tree.tag(expr.property) == .private_identifier;
         if (on_super or private) try self.checkMemberExpression(expr, node, on_super, private, ctx);
     }
 
@@ -502,7 +502,7 @@ pub const Checker = struct {
         _: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        if (ctx.tree.data(name.right) == .private_identifier) {
+        if (ctx.tree.tag(name.right) == .private_identifier) {
             try self.checkPrivateName(name.right, ctx);
         }
     }
@@ -574,7 +574,7 @@ pub const Checker = struct {
         _: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        if (decl.attributes.len == 0) return;
+        if (decl.attributes == .empty) return;
         try self.checkDuplicateWithAttributes(decl.attributes);
 
         const tree = ctx.tree;
@@ -591,7 +591,7 @@ pub const Checker = struct {
         }
 
         for (tree.extra(decl.attributes)) |attribute| {
-            const key_node = tree.data(attribute).import_attribute.key;
+            const key_node = tree.get(.import_attribute, attribute).key;
             const key = static_semantics.propName(tree, key_node) orelse continue;
             if (eql(u8, key.name, "resolution-mode")) try self.report(
                 key_node,
@@ -640,7 +640,7 @@ pub const Checker = struct {
         node: NodeIndex,
         ctx: *Ctx,
     ) Error!void {
-        const declaration = ctx.tree.data(ctx.path.parent().?).export_named_declaration;
+        const declaration = ctx.tree.get(.export_named_declaration, ctx.path.parent().?);
         const local = if (declaration.source == .null)
             moduleExportName(ctx.tree, specifier.local)
         else
@@ -785,7 +785,7 @@ pub const Checker = struct {
     ) Error!void {
         var first_default: ?NodeIndex = null;
         for (ctx.tree.extra(stmt.cases)) |child| {
-            if (ctx.tree.data(child).switch_case.@"test" != .null) continue;
+            if (ctx.tree.get(.switch_case, child).@"test" != .null) continue;
             const first = first_default orelse {
                 first_default = child;
                 continue;
@@ -814,7 +814,7 @@ pub const Checker = struct {
             // a body-less method is a ts overload, abstract, or ambient signature
             if (child_data == .method_definition) {
                 const method = child_data.method_definition;
-                const has_body = ctx.tree.data(method.value).function.body != .null;
+                const has_body = ctx.tree.get(.function, method.value).body != .null;
                 if (method.kind == .constructor and has_body) {
                     if (first_constructor) |first| {
                         const first_label = self.label(first, "first constructor here");
@@ -867,7 +867,7 @@ pub const Checker = struct {
             .method_definition => |method| switch (method.kind) {
                 .get => .getter,
                 .set => .setter,
-                else => if (tree.data(method.value).function.body == .null)
+                else => if (tree.get(.function, method.value).body == .null)
                     .signature
                 else
                     .method,
@@ -895,11 +895,11 @@ pub const Checker = struct {
 
     // 15.7.7 AllPrivateIdentifiersValid
     fn checkPrivateName(self: *Self, node: NodeIndex, ctx: *Ctx) Error!void {
-        const name = ctx.tree.string(ctx.tree.data(node).private_identifier.name);
+        const name = ctx.tree.string(ctx.tree.get(.private_identifier, node).name);
         var iter = ctx.path.ancestors();
         while (iter.next()) |i| {
-            if (ctx.tree.data(i) != .class_body) continue;
-            for (ctx.tree.extra(ctx.tree.data(i).class_body.body)) |child| {
+            if (ctx.tree.tag(i) != .class_body) continue;
+            for (ctx.tree.extra(ctx.tree.get(.class_body, i).body)) |child| {
                 const declared = privateElementName(ctx.tree, ctx.tree.data(child)) orelse continue;
                 if (eql(u8, declared, name)) return;
             }
@@ -930,8 +930,8 @@ pub const Checker = struct {
         left: NodeIndex,
         comptime is_for_in: bool,
     ) Error!void {
-        if (ctx.tree.data(left) != .variable_declaration) return;
-        const decl = ctx.tree.data(left).variable_declaration;
+        if (ctx.tree.tag(left) != .variable_declaration) return;
+        const decl = ctx.tree.get(.variable_declaration, left);
         const declarators = ctx.tree.extra(decl.declarators);
 
         if (declarators.len > 1) {
@@ -941,7 +941,7 @@ pub const Checker = struct {
         }
         if (!isStrict(ctx)) return;
         for (declarators) |child| {
-            const declarator = ctx.tree.data(child).variable_declarator;
+            const declarator = ctx.tree.get(.variable_declarator, child);
             if (declarator.init == .null) continue;
             if (static_semantics.isAnnexBForInHead(ctx.tree, decl.kind, declarator.id, is_for_in)) {
                 const message =
@@ -1072,7 +1072,7 @@ pub const Checker = struct {
     }
 
     fn labelName(tree: *const ast.Tree, label_node: NodeIndex) []const u8 {
-        return tree.string(tree.data(label_node).label_identifier.name);
+        return tree.string(tree.get(.label_identifier, label_node).name);
     }
 
     fn enclosingParameters(ctx: *Ctx) ?ast.FormalParameters {
@@ -1108,14 +1108,14 @@ pub const Checker = struct {
         } };
     }
 
-    fn checkDuplicateWithAttributes(self: *Self, attributes: ast.IndexRange) Error!void {
+    fn checkDuplicateWithAttributes(self: *Self, attributes: ast.NodeList) Error!void {
         const tree = self.tree;
         const items = tree.extra(attributes);
         for (items, 0..) |attribute, i| {
-            const key_node = tree.data(attribute).import_attribute.key;
+            const key_node = tree.get(.import_attribute, attribute).key;
             const key = static_semantics.propName(tree, key_node) orelse continue;
             for (items[0..i]) |prev_attribute| {
-                const prev_node = tree.data(prev_attribute).import_attribute.key;
+                const prev_node = tree.get(.import_attribute, prev_attribute).key;
                 const prev_key = static_semantics.propName(tree, prev_node) orelse continue;
                 if (!key.eql(prev_key.name)) continue;
                 const name = if (!prev_key.is_string_literal) prev_key.name else key.name;
@@ -1185,8 +1185,8 @@ pub const Checker = struct {
         if (!self.tree.isModule()) return;
         for (self.export_specifiers.items) |specifier| {
             const name = specifier.local_name;
-            if (symbols.binding(scope.module_scope, name) != null) continue;
-            if (symbols.binding(.root, name) != null) continue;
+            if (symbols.ownBinding(scope.module_scope, name) != null) continue;
+            if (symbols.ownBinding(.root, name) != null) continue;
             const message = "Cannot export '{s}' because it is not declared in this module";
             try self.report(specifier.node, try self.fmt(message, .{name}), .{});
         }
@@ -1229,11 +1229,11 @@ pub const Checker = struct {
 
     fn reportRedeclaration(
         self: *Self,
-        name: []const u8,
         node: NodeIndex,
         existing_id: binder.SymbolId,
         ctx: *Ctx,
     ) Error!void {
+        const name = ctx.symbols.texts.text(ctx.symbols.name);
         const flags = ctx.symbols.symbol(existing_id).flags;
         const kind = flags.toString();
         const article: []const u8 = switch (kind[0]) {

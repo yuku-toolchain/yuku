@@ -152,7 +152,7 @@ pub fn parseImportEqualsBody(
     const module_reference = try parseModuleReference(parser) orelse return null;
     // `import type x = require("m")` is legal, an alias of a local entity has nothing type-only
     if (import_kind == .type and
-        parser.tree.data(module_reference) != .ts_external_module_reference)
+        parser.tree.tag(module_reference) != .ts_external_module_reference)
     {
         try parser.report(
             .{ .start = start, .end = parser.tree.span(module_reference).end },
@@ -160,11 +160,11 @@ pub fn parseImportEqualsBody(
             .{ .help = "Remove 'type', or use 'import type x from \"m\"'" },
         );
     }
-    return parser.finishStatement(start, .{ .ts_import_equals_declaration = .{
+    return parser.finishStatement(start, .ts_import_equals_declaration, .{
         .id = id,
         .module_reference = module_reference,
         .import_kind = import_kind,
-    } });
+    });
 }
 
 fn parseModuleReference(parser: *Parser) Error!?ast.NodeIndex {
@@ -179,9 +179,7 @@ fn parseModuleReference(parser: *Parser) Error!?ast.NodeIndex {
     if (!try parser.expect(.right_paren, "Expected ')' to close the 'require' call", null)) {
         return null;
     }
-    return try parser.finish(start, .{
-        .ts_external_module_reference = .{ .expression = expression },
-    });
+    return try parser.finish(start, .ts_external_module_reference, .{ .expression = expression });
 }
 
 fn parseTypeAliasDeclaration(
@@ -199,12 +197,12 @@ fn parseTypeAliasDeclaration(
     )) return null;
 
     const type_annotation = try types.parseTypeAliasBody(parser) orelse return null;
-    return parser.finishStatement(start, .{ .ts_type_alias_declaration = .{
+    return parser.finishStatement(start, .ts_type_alias_declaration, .{
         .id = id,
         .type_parameters = type_parameters,
         .type_annotation = type_annotation,
         .declare = modifiers.declare,
-    } });
+    });
 }
 
 pub fn parseInterfaceDeclaration(
@@ -224,22 +222,22 @@ pub fn parseInterfaceDeclaration(
     );
     const body_start = parser.current_token.span.start;
     const members = try types.parseObjectTypeMembers(parser) orelse return null;
-    const body = try parser.finish(body_start, .{ .ts_interface_body = .{ .body = members } });
+    const body = try parser.finish(body_start, .ts_interface_body, .{ .body = members });
 
-    return try parser.finish(start, .{ .ts_interface_declaration = .{
+    return try parser.finish(start, .ts_interface_declaration, .{
         .id = id,
         .type_parameters = type_parameters,
         .extends = extends,
         .body = body,
         .declare = modifiers.declare,
-    } });
+    });
 }
 
 pub fn parseHeritageClause(
     parser: *Parser,
     comptime keyword: TokenTag,
-    comptime tag: std.meta.Tag(ast.NodeData),
-) Error!?ast.IndexRange {
+    comptime tag: ast.NodeTag,
+) Error!?ast.NodeList {
     if (!(try parser.eat(keyword) orelse return null)) return .empty;
 
     const list = parser.list();
@@ -250,22 +248,19 @@ pub fn parseHeritageClause(
 
 fn parseHeritage(
     parser: *Parser,
-    comptime tag: std.meta.Tag(ast.NodeData),
+    comptime tag: ast.NodeTag,
 ) Error!?ast.NodeIndex {
     const expression = try parseHeritageExpression(parser) orelse return null;
     const type_arguments = try types.parseTypeArguments(parser);
-    return try parser.finish(
-        parser.tree.span(expression).start,
-        @unionInit(ast.NodeData, @tagName(tag), .{
-            .expression = expression,
-            .type_arguments = type_arguments,
-        }),
-    );
+    return try parser.finish(parser.tree.span(expression).start, tag, .{
+        .expression = expression,
+        .type_arguments = type_arguments,
+    });
 }
 
 fn parseHeritageExpression(parser: *Parser) Error!?ast.NodeIndex {
     var expression = try (if (parser.at(.this))
-        parser.leaf(.{ .this_expression = .{} })
+        parser.leaf(.this_expression, .{})
     else
         literals.parseIdentifier(parser)) orelse return null;
 
@@ -275,13 +270,11 @@ fn parseHeritageExpression(parser: *Parser) Error!?ast.NodeIndex {
             .{ .help = "Identifiers start with a letter, '_', or '$'" },
         );
         const property = try literals.parseIdentifierName(parser) orelse return null;
-        expression = try parser.finish(parser.tree.span(expression).start, .{
-            .member_expression = .{
-                .object = expression,
-                .property = property,
-                .computed = false,
-                .optional = false,
-            },
+        expression = try parser.finish(parser.tree.span(expression).start, .member_expression, .{
+            .object = expression,
+            .property = property,
+            .computed = false,
+            .optional = false,
         });
     }
     return expression;
@@ -305,16 +298,14 @@ fn parseEnumDeclaration(parser: *Parser, modifiers: Modifiers, start: u32) Error
         "Expected '}' to close the enum body",
         "Check that every '{' in the enum has a matching '}'",
     )) return null;
-    const body = try parser.finish(body_start, .{
-        .ts_enum_body = .{ .members = try members.finish() },
-    });
+    const body = try parser.finish(body_start, .ts_enum_body, .{ .members = try members.finish() });
 
-    return try parser.finish(start, .{ .ts_enum_declaration = .{
+    return try parser.finish(start, .ts_enum_declaration, .{
         .id = id,
         .body = body,
         .is_const = modifiers.is_const,
         .declare = modifiers.declare,
-    } });
+    });
 }
 
 fn parseEnumMember(parser: *Parser) Error!?ast.NodeIndex {
@@ -325,8 +316,10 @@ fn parseEnumMember(parser: *Parser) Error!?ast.NodeIndex {
         try expressions.parseAssignment(parser) orelse return null
     else
         .null;
-    return try parser.finish(start, .{
-        .ts_enum_member = .{ .id = id, .initializer = initializer, .computed = computed },
+    return try parser.finish(start, .ts_enum_member, .{
+        .id = id,
+        .initializer = initializer,
+        .computed = computed,
     });
 }
 
@@ -357,7 +350,7 @@ fn parseEnumMemberName(parser: *Parser) Error!?struct { ast.NodeIndex, bool } {
         },
         .string_literal => {
             const id = try literals.parseStringLiteral(parser) orelse return null;
-            const name = parser.tree.string(parser.tree.data(id).string_literal.value);
+            const name = parser.tree.string(parser.tree.get(.string_literal, id).value);
             if (spec.number.isCanonicalString(name)) {
                 try reportEnumMemberNumericName(parser, token.span);
             }
@@ -426,23 +419,23 @@ fn parseModuleDeclaration(
         const head = try literals.parseBindingIdentifier(parser) orelse return null;
         break :name try types.extendQualifiedName(parser, head, .public) orelse return null;
     };
-    const quoted = parser.tree.data(id) == .string_literal;
+    const quoted = parser.tree.tag(id) == .string_literal;
     const has_clause = quoted and parser.at(.with) and parser.peekAhead().tag == .left_brace;
-    const attributes: ast.IndexRange =
+    const attributes: ast.NodeList =
         if (has_clause) try modules.parseWithClause(parser, .ambient_module) else .empty;
     const body: ast.NodeIndex = if (parser.at(.left_brace))
         try parseModuleBlock(parser) orelse return null
     else
         .null;
 
-    const data: ast.NodeData = .{ .ts_module_declaration = .{
+    const declaration: ast.TSModuleDeclaration = .{
         .id = id,
         .attributes = attributes,
         .body = body,
         .kind = kind,
         .declare = modifiers.declare,
-    } };
-    if (body != .null) return try parser.finish(start, data);
+    };
+    if (body != .null) return try parser.finish(start, .ts_module_declaration, declaration);
 
     // only an ambient `declare module "m"` may omit its body
     if (!quoted) try parser.report(
@@ -453,14 +446,16 @@ fn parseModuleDeclaration(
         },
         .{ .help = "Add a body after the name, such as '{}'" },
     );
-    return parser.finishStatement(start, data);
+    return parser.finishStatement(start, .ts_module_declaration, declaration);
 }
 
 fn parseGlobalDeclaration(parser: *Parser, modifiers: Modifiers, start: u32) Error!?ast.NodeIndex {
     const id = try literals.parseIdentifierName(parser) orelse return null;
     const body = try parseModuleBlock(parser) orelse return null;
-    return try parser.finish(start, .{
-        .ts_global_declaration = .{ .id = id, .body = body, .declare = modifiers.declare },
+    return try parser.finish(start, .ts_global_declaration, .{
+        .id = id,
+        .body = body,
+        .declare = modifiers.declare,
     });
 }
 
@@ -472,5 +467,5 @@ fn parseModuleBlock(parser: *Parser) Error!?ast.NodeIndex {
         "Expected '}' to close the module body",
         "Check that every '{' in the module has a matching '}'",
     )) return null;
-    return try parser.finish(start, .{ .ts_module_block = .{ .body = body } });
+    return try parser.finish(start, .ts_module_block, .{ .body = body });
 }

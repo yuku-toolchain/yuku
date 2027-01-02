@@ -5,13 +5,11 @@ export interface Encoded {
   nodes: Int32Array;
   extras: Int32Array;
   comments: Int32Array;
-  pool: Uint16Array;
-  objects: (Node | undefined)[] | null;
+  units: Uint16Array;
 }
-
 export declare function encode(
   root: Node,
   ts: boolean,
-  keep: boolean,
+  objects: (Node | undefined)[] | null,
   dialect?: Dialect | null,
 ): Encoded;

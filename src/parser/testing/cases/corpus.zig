@@ -33,18 +33,19 @@ fn checkInvariants(path: []const u8, tree: *ast.Tree) !void {
 fn verifyRename(tree: *ast.Tree, sem: *const Semantic) !void {
     for (sem.symbols, 0..) |symbol, i| {
         const id: semantic.SymbolId = @fromBackingInt(@intCast(i));
-        const old = tree.string(symbol.name);
+        const old = sem.text(symbol.name);
         const text = try std.fmt.allocPrint(tree.allocator(), "ŷ_{s}", .{old});
         const name = try tree.addString(text);
         for (sem.decls(id)) |node| tree.setName(node, name);
-        for (sem.uses(id)) |use| tree.setName(sem.reference(use).node, name);
+        var uses = sem.uses(id);
+        while (uses.next()) |use| tree.setName(sem.reference(use).node, name);
     }
 
     const renamed = try semantic.analyze(tree, .{ .check = false });
     if (renamed.symbols.len != sem.symbols.len) return error.SymbolCountChanged;
     if (resolvedCount(&renamed) != resolvedCount(sem)) return error.ResolutionChanged;
     for (renamed.symbols) |symbol| {
-        const name = tree.string(symbol.name);
+        const name = renamed.text(symbol.name);
         if (!std.mem.startsWith(u8, name, "ŷ_")) return error.DeclarationMissed;
     }
 }
@@ -59,8 +60,8 @@ fn resolvedCount(sem: *const Semantic) usize {
 
 fn verify(tree: *const ast.Tree, sem: *const Semantic) !void {
     try verifyScopes(tree, sem);
-    try verifySymbols(tree, sem);
-    try verifyReferences(tree, sem);
+    try verifySymbols(sem);
+    try verifyReferences(sem);
     try verifyNodeTables(tree, sem);
 }
 
@@ -68,7 +69,7 @@ fn verifyScopes(tree: *const ast.Tree, sem: *const Semantic) !void {
     for (sem.scopes.list, 0..) |scope, i| {
         const id: ScopeId = @fromBackingInt(@intCast(i));
         if (scope.node == .null) return error.ScopeWithoutNode;
-        if (@backingInt(scope.node) >= tree.nodes.len) return error.ScopeNodeOutOfBounds;
+        if (@backingInt(scope.node) >= tree.nodes.items.len) return error.ScopeNodeOutOfBounds;
 
         if (id == .root) {
             if (scope.parent != .none) return error.RootScopeHasParent;
@@ -105,7 +106,7 @@ fn verifyScopes(tree: *const ast.Tree, sem: *const Semantic) !void {
     }
 }
 
-fn verifySymbols(tree: *const ast.Tree, sem: *const Semantic) !void {
+fn verifySymbols(sem: *const Semantic) !void {
     for (sem.symbols, 0..) |symbol, i| {
         const id: semantic.SymbolId = @fromBackingInt(@intCast(i));
         if (symbol.scope == .none) return error.SymbolWithoutScope;
@@ -117,17 +118,20 @@ fn verifySymbols(tree: *const ast.Tree, sem: *const Semantic) !void {
             if (sem.symbolOf(decl) != id) return error.DeclarationNodeMismatch;
         }
 
-        const name = tree.string(symbol.name);
+        const name = sem.text(symbol.name);
         const bound = sem.binding(symbol.scope, name) orelse return error.SymbolNotInScopeMap;
         if (bound != id) return error.ScopeMapPointsElsewhere;
 
-        for (sem.uses(id)) |use| {
+        var uses = sem.uses(id);
+        var last: ?semantic.ReferenceId = null;
+        while (uses.next()) |use| : (last = use) {
             if (sem.reference(use).symbol != id) return error.UseIndexMismatch;
+            if (last != null and @backingInt(last.?) >= @backingInt(use)) return error.UsesOutOfOrder;
         }
     }
 }
 
-fn verifyReferences(tree: *const ast.Tree, sem: *const Semantic) !void {
+fn verifyReferences(sem: *const Semantic) !void {
     var resolved_count: usize = 0;
     for (sem.references, 0..) |ref, i| {
         const id: semantic.ReferenceId = @fromBackingInt(@intCast(i));
@@ -135,7 +139,7 @@ fn verifyReferences(tree: *const ast.Tree, sem: *const Semantic) !void {
         if (ref.scope == .none) return error.ReferenceWithoutScope;
         if (sem.referenceOf(ref.node) != id) return error.ReferenceNodeMismatch;
 
-        const name = tree.string(ref.name);
+        const name = sem.text(ref.name);
         const expected = sem.lookup(ref.scope, name, ref.flags.space);
         // resolution knows the arguments barrier and type parameter visibility, lookup does not
         const rules_may_differ = std.mem.eql(u8, name, "arguments") or
@@ -147,13 +151,16 @@ fn verifyReferences(tree: *const ast.Tree, sem: *const Semantic) !void {
         resolved_count += 1;
 
         const symbol = sem.symbol(ref.symbol);
-        if (!std.mem.eql(u8, tree.string(symbol.name), name)) return error.ResolvedNameMismatch;
+        if (!std.mem.eql(u8, sem.text(symbol.name), name)) return error.ResolvedNameMismatch;
         if (expected != ref.symbol and !rules_may_differ) return error.ResolvedToWrongBinding;
-        if (!isOnChain(sem, &ref, name)) return error.SymbolScopeNotOnChain;
+        if (!isOnChain(sem, &ref)) return error.SymbolScopeNotOnChain;
     }
 
     var use_total: usize = 0;
-    for (0..sem.symbols.len) |i| use_total += sem.uses(@fromBackingInt(@intCast(i))).len;
+    for (0..sem.symbols.len) |i| {
+        var uses = sem.uses(@fromBackingInt(@intCast(i)));
+        while (uses.next()) |_| use_total += 1;
+    }
     if (use_total != resolved_count) return error.UseIndexNotPartition;
 }
 
@@ -161,12 +168,11 @@ fn positionDependent(flags: Symbol.Flags) bool {
     return flags.type_parameter or flags.parameter or flags.isHoistingVar();
 }
 
-fn isOnChain(sem: *const Semantic, ref: *const Reference, name: []const u8) bool {
+fn isOnChain(sem: *const Semantic, ref: *const Reference) bool {
     const scope = sem.symbol(ref.symbol).scope;
     var chain = sem.scopes.ancestors(ref.scope);
     while (chain.next()) |scope_id| {
         if (scope_id == scope) return true;
-        if (sem.binding(scope_id, name) == ref.symbol) return true;
         if (isOtherBody(sem, scope_id, scope)) return true;
     }
     return false;
@@ -220,13 +226,13 @@ fn verifyNodeTables(tree: *const ast.Tree, sem: *const Semantic) !void {
     if (sem.scopes.get(sem.scopeOf(tree.root)).kind != top) return error.RootScopeMismatch;
 
     var i: u32 = 0;
-    while (i < tree.nodes.len) : (i += 1) {
+    while (i < tree.nodes.items.len) : (i += 1) {
         const node: ast.NodeIndex = @fromBackingInt(i);
         if (@backingInt(sem.scopeOf(node)) >= sem.scopes.list.len) {
             return error.NodeScopeOutOfBounds;
         }
         if (sem.parentOf(node)) |p| {
-            if (@backingInt(p) >= tree.nodes.len) return error.NodeParentOutOfBounds;
+            if (@backingInt(p) >= tree.nodes.items.len) return error.NodeParentOutOfBounds;
         }
     }
 }

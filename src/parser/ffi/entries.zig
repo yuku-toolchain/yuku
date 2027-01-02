@@ -28,21 +28,14 @@ pub fn parse(gpa: Allocator, source: []const u8, flags: u32, output: anytype) ![
     defer tree.deinit();
     if (flags & semantic_errors != 0) try parser.semantic.check(&tree);
 
-    var offsets: transfer.utf16.Offsets = try .init(gpa, tree.source);
-    defer offsets.deinit(gpa);
-
-    const sections: transfer.Sections = .{ .nodes = true };
-    const out = try output.bytes(transfer.bufferSize(&tree, sections));
-    const written = transfer.serializeInto(&tree, &offsets, out, sections);
-    std.debug.assert(written == out.len);
-    return out;
+    return transfer.serialize(&tree, null, true, output);
 }
 
 pub fn analyze(gpa: Allocator, source: []const u8, flags: u32, output: anytype) ![]u8 {
     var tree = try parser.parse(gpa, source, try parseOptions(flags));
     defer tree.deinit();
     const sem = try parser.semantic.analyze(&tree, .{ .check = flags & semantic_errors != 0 });
-    return serializeModel(gpa, &tree, &sem, .{ .nodes = true }, output);
+    return transfer.serialize(&tree, &sem, true, output);
 }
 
 pub fn printSource(
@@ -54,7 +47,7 @@ pub fn printSource(
 ) ![]u8 {
     var tree = try parser.parse(gpa, source, try parseOptions(flags));
     defer tree.deinit();
-    return serializePrinted(gpa, &tree, options, output);
+    return print(gpa, &tree, options, output);
 }
 
 pub fn printTree(
@@ -67,15 +60,15 @@ pub fn printTree(
 ) ![]u8 {
     var tree = try treeOf(gpa, encoded, source, flags);
     defer tree.deinit();
-    return serializePrinted(gpa, &tree, options, output);
+    return print(gpa, &tree, options, output);
 }
 
 pub fn analyzeTree(gpa: Allocator, encoded: transfer.Encoded, flags: u32, output: anytype) ![]u8 {
     var tree = try treeOf(gpa, encoded, "", flags);
     defer tree.deinit();
-    if (tree.data(tree.root) != .program) return error.InvalidTree;
+    if (tree.tag(tree.root) != .program) return error.InvalidTree;
     const sem = try parser.semantic.analyze(&tree, .{ .check = false });
-    return serializeModel(gpa, &tree, &sem, .{ .nodes = false }, output);
+    return transfer.serialize(&tree, &sem, false, output);
 }
 
 fn treeOf(
@@ -89,40 +82,14 @@ fn treeOf(
     errdefer tree.deinit();
     tree.lang = options.lang;
     tree.source_type = options.source_type;
-    try transfer.unpack(gpa, &tree, encoded);
+    try transfer.adopt(&tree, encoded);
     return tree;
 }
 
-fn serializePrinted(gpa: Allocator, tree: *Tree, options: u32, output: anytype) ![]u8 {
+fn print(gpa: Allocator, tree: *Tree, options: u32, output: anytype) ![]u8 {
     const result = try parser.codegen.generate(gpa, tree, try printOptions(options));
     defer result.deinit(gpa);
-
-    var offsets: transfer.utf16.Offsets = try .init(gpa, tree.source);
-    defer offsets.deinit(gpa);
-
-    const out = try output.bytes(transfer.printedSize(&result));
-    const spans = if (tree.source.len == 0) null else &offsets;
-    const written = transfer.serializePrinted(&result, spans, out);
-    std.debug.assert(written == out.len);
-    return out;
-}
-
-fn serializeModel(
-    gpa: Allocator,
-    tree: *Tree,
-    sem: *const parser.semantic.Semantic,
-    sections: transfer.Sections,
-    output: anytype,
-) ![]u8 {
-    const records = try parser.semantic.module_record.collect(tree, sem);
-
-    var offsets: transfer.utf16.Offsets = try .init(gpa, tree.source);
-    defer offsets.deinit(gpa);
-
-    const out = try output.bytes(transfer.semantic.bufferSize(tree, sem, records, sections));
-    const written = transfer.semantic.serializeInto(tree, sem, records, &offsets, out, sections);
-    std.debug.assert(written == out.len);
-    return out;
+    return transfer.serializePrinted(tree, &result, output);
 }
 
 fn parseOptions(flags: u32) error{InvalidTree}!parser.Options {

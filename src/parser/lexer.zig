@@ -93,16 +93,18 @@ fn findAnyPos(comptime chars: []const u8, src: []const u8, from: u32) u32 {
     return @intCast(src.len);
 }
 
+fn findEnd(src: []const u8, from: u32) ?u32 {
+    var i: usize = from;
+    while (i + 17 <= src.len) : (i += 16) {
+        const stars = Simd.loadChunk(src, i) == Simd.splat('*');
+        const first = Simd.firstTrueLane(stars & (Simd.loadChunk(src, i + 1) == Simd.splat('/')));
+        if (first < 16) return @intCast(i + first + 2);
+    }
+    return @intCast((std.mem.findPos(u8, src, i, "*/") orelse return null) + 2);
+}
+
 pub const LexerState = struct {
     token_flags: u8 = 0,
-};
-
-const IdentifierBlocks = struct {
-    start: u32 = std.math.maxInt(u32),
-    first: u64 = 0,
-    second: u64 = 0,
-
-    const start_mask = ~@as(u32, 63);
 };
 
 pub const Lexer = struct {
@@ -117,7 +119,7 @@ pub const Lexer = struct {
     fast_limit: u32,
     fast_end: u32,
     fast_open: bool = true,
-    blocks: IdentifierBlocks = .{},
+    name_bits: []const u8,
 
     source_type: ast.SourceType,
     hashbang: ?struct { start: u32, len: u32 } = null,
@@ -129,13 +131,14 @@ pub const Lexer = struct {
         allocator: std.mem.Allocator,
         source_type: ast.SourceType,
         collect_comments: bool,
-    ) Lexer {
+    ) error{OutOfMemory}!Lexer {
         std.debug.assert(source.len <= std.math.maxInt(u32));
         const fast_limit: u32 = @intCast(source.len -| fast_margin);
         var self: Lexer = .{
             .source = source,
             .fast_limit = fast_limit,
             .fast_end = fast_limit,
+            .name_bits = try nameBitsOf(source, allocator),
             .collect_comments = collect_comments,
             .allocator = allocator,
             .source_type = source_type,
@@ -146,6 +149,31 @@ pub const Lexer = struct {
             self.hashbang = .{ .start = 2, .len = self.cursor - 2 };
         }
         return self;
+    }
+
+    fn nameBitsOf(source: []const u8, gpa: std.mem.Allocator) error{OutOfMemory}![]const u8 {
+        const blocks = try gpa.alloc([8]u8, source.len / 64 + 2);
+        for (blocks[0 .. source.len / 64], 0..) |*bits, i| {
+            const mask = Simd.mask64(source[i * 64 ..][0..64], isIdentifierChunk);
+            std.mem.writeInt(u64, bits, mask, .little);
+        }
+        var tail: [64]u8 = @splat(0);
+        const rest = source[source.len / 64 * 64 ..];
+        @memcpy(tail[0..rest.len], rest);
+        const mask = Simd.mask64(&tail, isIdentifierChunk);
+        std.mem.writeInt(u64, &blocks[source.len / 64], mask, .little);
+        blocks[source.len / 64 + 1] = @splat(0);
+        return std.mem.sliceAsBytes(blocks);
+    }
+
+    inline fn nameEnd(self: *const Lexer, start: u32) u32 {
+        var end = start;
+        while (true) {
+            const bits = std.mem.readInt(u64, self.name_bits[end >> 3 ..][0..8], .little);
+            const len = @ctz(~(bits >> @intCast(end & 7)));
+            end += len;
+            if (len <= 64 - 8) return end;
+        }
     }
 
     pub inline fn setMode(self: *Lexer, mode: LexerMode) void {
@@ -232,45 +260,42 @@ pub const Lexer = struct {
         return self.scanTokenAt(start, 0, c, out);
     }
 
-    inline fn scanTokenAt(self: *Lexer, at: u32, flags_before: u8, first: u8, out: *Token) bool {
+    inline fn scanTokenAt(self: *Lexer, start: u32, flags: u8, c: u8, out: *Token) bool {
         const src = self.source.ptr;
-        var start = at;
-        var flags = flags_before;
-        var c = first;
-        while (true) {
-            const info = &byte_info[c];
-            const class = info.class;
-            if (class & Class.identifier != 0) return self.scanIdentifierFast(start, flags, out);
-            if (class & (Class.punctuation | Class.operator) != 0) {
-                const end = start + 1;
-                if (class & Class.operator != 0 and
-                    byte_info[src[end]].group & info.continued_by != 0)
-                {
-                    return self.scanOperatorFast(start, flags, out);
-                }
-                self.cursor = end;
-                writeToken(out, start, end, info.tag, flags);
-                return true;
+        const info = &byte_info[c];
+        const class = info.class;
+        if (class & Class.identifier != 0) return self.scanIdentifierFast(start, flags, out);
+        if (class & (Class.punctuation | Class.operator) != 0) {
+            const end = start + 1;
+            if (class & Class.operator != 0 and
+                byte_info[src[end]].group & info.continued_by != 0)
+            {
+                return self.scanOperatorFast(start, flags, out);
             }
-            if (class & Class.digit != 0) return self.scanDecimalFast(start, flags, out);
-            if (class & Class.quote != 0) return self.scanStringFast(start, flags, out);
-            if (class & Class.line_break == 0) return false;
-
-            start = self.skipLineBreaks(start);
-            if (start == 0) return false;
-            flags = flagMask(.line_terminator_before);
-            c = src[start];
+            self.cursor = end;
+            writeToken(out, start, end, info.tag, flags);
+            return true;
         }
+        if (class & Class.digit != 0) return self.scanDecimalFast(start, flags, out);
+        if (class & Class.quote != 0) return self.scanStringFast(start, flags, out);
+        return class & Class.line_break != 0 and self.scanAfterLineBreak(start, out);
     }
 
-    noinline fn skipLineBreaks(self: *const Lexer, from: u32) u32 {
-        const src = self.source.ptr;
-        std.debug.assert(src[from] == '\n' or src[from] == '\r');
+    noinline fn scanAfterLineBreak(self: *Lexer, from: u32, out: *Token) bool {
+        const start = self.whiteEnd(from) orelse return false;
+        const flags = flagMask(.line_terminator_before);
+        return self.scanTokenAt(start, flags, self.source[start], out);
+    }
+
+    inline fn whiteEnd(self: *const Lexer, from: u32) ?u32 {
         var position = from;
-        while (true) {
-            position = self.skipIndentation(position + 1) orelse return 0;
-            if (byte_info[src[position]].class & Class.line_break == 0) return position;
+        while (position < self.fast_limit) : (position += 16) {
+            const chunk = Simd.loadChunk(self.source, position);
+            const other = Simd.firstTrueLane((chunk != Simd.splat(' ')) & (chunk != Simd.splat('\n')) &
+                (chunk != Simd.splat('\r')) & (chunk != Simd.splat('\t')));
+            if (other < 16) return position + other;
         }
+        return null;
     }
 
     inline fn writeToken(out: *Token, start: u32, end: u32, tag: TokenTag, flags: u8) void {
@@ -285,100 +310,21 @@ pub const Lexer = struct {
         words.* = @as(u128, span) | @as(u128, rest) << 64;
     }
 
-    inline fn skipIndentation(self: *const Lexer, from: u32) ?u32 {
-        const src = self.source.ptr;
-        var position = from;
-        while (position < self.fast_limit) : (position += 8) {
-            const word = std.mem.readInt(u64, src[position..][0..8], .little);
-            const other = nonZeroBytes(word ^ repeated(' ')) & nonZeroBytes(word ^ repeated('\t'));
-            if (other != 0) return position + (@ctz(other) >> 3);
-        }
-        return null;
-    }
-
-    inline fn repeated(byte: u8) u64 {
-        return @bitCast(@as([8]u8, @splat(byte)));
-    }
-
-    inline fn nonZeroBytes(word: u64) u64 {
-        const low = repeated(0x7F);
-        return (((word & low) +% low) | word) & repeated(0x80);
-    }
-
     inline fn scanIdentifierFast(self: *Lexer, start: u32, flags: u8, out: *Token) bool {
-        if (start & IdentifierBlocks.start_mask != self.blocks.start) {
-            return self.scanIdentifierReloaded(start, flags, out);
-        }
-        return self.scanIdentifierInBlocks(start, flags, out);
-    }
-
-    noinline fn scanIdentifierReloaded(self: *Lexer, start: u32, flags: u8, out: *Token) bool {
-        @call(.always_inline, loadBlocks, .{ self, start });
-        return self.scanIdentifierInBlocks(start, flags, out);
-    }
-
-    inline fn scanIdentifierInBlocks(self: *Lexer, start: u32, flags: u8, out: *Token) bool {
         const src = self.source.ptr;
-        std.debug.assert(identifier_start_ascii[src[start]]);
-        std.debug.assert(start & IdentifierBlocks.start_mask == self.blocks.start);
-
-        const len = self.identifierRunInBlocks(start);
-        const end = start + len;
-        std.debug.assert(len > 0);
-        std.debug.assert(end < self.source.len);
-        if (byte_info[src[end]].class & Class.identifier_part != 0) return false;
+        const end = self.nameEnd(start);
+        std.debug.assert(end > start);
+        if (end == self.source.len or byte_info[src[end]].class & Class.identifier_part != 0) return false;
 
         self.cursor = end;
-        writeToken(out, start, end, keywordTagAt(src + start, len), flags);
+        writeToken(out, start, end, keywordTagAt(src + start, end - start), flags);
         return true;
-    }
-
-    const identifier_run_max = 64;
-
-    inline fn identifierRunInBlocks(self: *const Lexer, position: u32) u32 {
-        const shift: u6 = @truncate(position);
-        const stops = ~self.blocks.first >> shift;
-        if (stops == 0) {
-            @branchHint(.unlikely);
-            const len = 64 - @as(u32, shift) + @as(u32, @ctz(~self.blocks.second));
-            return @min(len, identifier_run_max);
-        }
-        return @ctz(stops);
-    }
-
-    fn loadBlocks(self: *Lexer, position: u32) void {
-        const start = position & IdentifierBlocks.start_mask;
-        const first = if (start == @as(u64, self.blocks.start) + 64)
-            self.blocks.second
-        else
-            self.identifierBlock(start);
-        self.blocks = .{
-            .start = start,
-            .first = first,
-            .second = self.identifierBlock(@as(u64, start) + 64),
-        };
-    }
-
-    inline fn identifierBlock(self: *const Lexer, start: u64) u64 {
-        const src = self.source;
-        if (start + 64 > src.len) {
-            @branchHint(.unlikely);
-            var tail: [64]u8 = @splat(0);
-            if (start < src.len) {
-                const rest = src[@intCast(start)..];
-                @memcpy(tail[0..rest.len], rest);
-            }
-            return Simd.mask64(&tail, isIdentifierChunk);
-        }
-        return Simd.mask64(src[@intCast(start)..][0..64], isIdentifierChunk);
     }
 
     fn scanAsciiIdentifier(self: *Lexer) ?Token {
         const src = self.source;
         const start = self.cursor;
-        if (start & IdentifierBlocks.start_mask != self.blocks.start) self.loadBlocks(start);
-        const end = start + self.identifierRunInBlocks(start);
-        if (end - start == identifier_run_max) return null;
+        const end = self.nameEnd(start);
         if (end < src.len and (src[end] == '\\' or src[end] >= 0x80)) return null;
 
         const tag = if (@as(usize, start) + keyword_read_len <= src.len)
@@ -419,17 +365,13 @@ pub const Lexer = struct {
             else
                 self.scanBlockComment(position)) catch break :comments false;
 
-            while (true) {
-                if (position >= self.fast_limit) break :comments false;
-                const c = src[position];
-                if (byte_info[c].class & Class.line_break != 0) {
-                    position = self.skipLineBreaks(position);
-                    if (position == 0) break :comments false;
-                    self.setTokenFlag(.line_terminator_before);
-                } else if (c == ' ' or c == '\t') {
-                    position = self.skipIndentation(position) orelse break :comments false;
-                } else break;
+            while (position < self.fast_limit and (src[position] == ' ' or src[position] == '\t')) {
+                position += 1;
             }
+            if (byte_info[src[position]].class & Class.line_break != 0) {
+                self.setTokenFlag(.line_terminator_before);
+            }
+            position = self.whiteEnd(position) orelse break :comments false;
             const next = src[position + 1];
             if (src[position] != '/' or (next != '/' and next != '*')) break :comments true;
         };
@@ -443,24 +385,22 @@ pub const Lexer = struct {
         return false;
     }
 
-    noinline fn scanDecimalFast(self: *Lexer, start: u32, flags: u8, out: *Token) bool {
+    inline fn scanDecimalFast(self: *Lexer, start: u32, flags: u8, out: *Token) bool {
         const src = self.source.ptr;
-        std.debug.assert(std.ascii.isDigit(src[start]));
-
-        const limit = start + decimal_fast_len_max;
-        var end = start + 1;
-        while (end < limit and std.ascii.isDigit(src[end])) end += 1;
-        std.debug.assert(end < self.source.len);
-        const after = src[end];
-        if (after == '.' or byte_info[after].class & Class.identifier_part != 0) return false;
-        if (src[start] == '0' and end - start > 1) return false;
+        const end = self.nameEnd(start);
+        const len = end - start;
+        if (len > 8 or src[end] == '.' or byte_info[src[end]].class & Class.identifier_part != 0) {
+            return false;
+        }
+        const text = std.mem.readInt(u64, src[start..][0..8], .little);
+        const digits = (text ^ 0x3030303030303030) << @intCast(8 * (8 - len));
+        const over_nine = ((digits +% 0x0606060606060606) | digits) & 0xF0F0F0F0F0F0F0F0;
+        if (over_nine != 0 or (src[start] == '0' and len > 1)) return false;
 
         self.cursor = end;
         writeToken(out, start, end, .numeric_literal, flags);
         return true;
     }
-
-    const decimal_fast_len_max = 32;
 
     noinline fn scanStringFast(self: *Lexer, start: u32, flags: u8, out: *Token) bool {
         const entry = self.cursor;
@@ -1075,24 +1015,20 @@ pub const Lexer = struct {
 
     fn scanBlockComment(self: *Lexer, start: u32) LexicalError!u32 {
         const src = self.source;
+        const end = findEnd(src, start + 2) orelse {
+            self.cursor = @intCast(src.len);
+            return error.UnterminatedMultiLineComment;
+        };
         var pos = start + 2;
-        while (true) : (pos += 1) {
-            pos = if (self.hasTokenFlag(.line_terminator_before))
-                findAnyPos("*", src, pos)
-            else
-                findAnyPos("*\n\r\xe2", src, pos);
-            if (pos + 1 >= src.len) break;
-            if (src[pos] != '*') {
-                if (line_terminators.lineBreakLen(src, pos) > 0) {
-                    self.setTokenFlag(.line_terminator_before);
-                }
-            } else if (src[pos + 1] == '/') {
-                try self.recordComment(.block, start, pos + 2, 2);
-                return pos + 2;
+        while (!self.hasTokenFlag(.line_terminator_before)) : (pos += 1) {
+            pos = findAnyPos("\n\r\xe2", src[0..end], pos);
+            if (pos == end) break;
+            if (line_terminators.lineBreakLen(src, pos) > 0) {
+                self.setTokenFlag(.line_terminator_before);
             }
         }
-        self.cursor = @intCast(src.len);
-        return error.UnterminatedMultiLineComment;
+        try self.recordComment(.block, start, end, 2);
+        return end;
     }
 
     pub inline fn createToken(self: *Lexer, tag: TokenTag, start: u32, end: u32) Token {

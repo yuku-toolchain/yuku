@@ -14,8 +14,8 @@ fn checkAlignment(path: []const u8, tree: *const ast.Tree) !void {
     defer with_tokens.deinit();
 
     const tokens = with_tokens.tokens;
-    var i: u32 = 0;
-    while (i < with_tokens.nodes.len) : (i += 1) {
+    var i: u32 = 1;
+    while (i < with_tokens.nodes.items.len) : (i += 1) {
         const index: ast.NodeIndex = @fromBackingInt(i);
         switch (with_tokens.data(index)) {
             // the program starts before leading trivia, the other two sit inside one token

@@ -632,7 +632,7 @@ A parse returns an `ast.Tree`, a flat tree whose nodes, child lists, and strings
 | Type         | Is                                                             |
 | ------------ | -------------------------------------------------------------- |
 | `NodeIndex`  | A node's position in `tree.nodes`, `.null` for an absent child |
-| `IndexRange` | A child list, a `start` and `len` in `tree.extras`             |
+| `NodeList`   | A child list in `tree.extras`, `.empty` for none               |
 | `String`     | Text, a zero-copy slice of the source or an entry in the pool  |
 | `Span`       | A source range in bytes, `start` and `end`                     |
 
@@ -641,8 +641,9 @@ A parse returns an `ast.Tree`, a flat tree whose nodes, child lists, and strings
 ```zig
 tree.root          // the program node
 tree.data(index)   // its payload, a NodeData union
+tree.tag(index)    // its kind alone
 tree.span(index)
-tree.extra(range)  // the nodes of a child list
+tree.extra(list)   // the nodes of a child list
 tree.string(text)  // the bytes of a String
 
 tree.source        // also lang and source_type
@@ -680,10 +681,10 @@ var tree = ast.Tree.init(allocator, ""); // or the source to edit
 defer tree.deinit();
 
 const name = try tree.addString("total"); // interned
-const id = try tree.addNode(.{ .identifier_reference = .{ .name = name } }, span);
+const id = try tree.addNode(.identifier_reference, .{ .name = name }, span);
 const list = try tree.addExtra(&.{id});   // a child list
 
-tree.setData(index, data);
+try tree.setData(index, .identifier_reference, .{ .name = name });
 tree.setSpan(index, span);
 tree.setName(index, name);                // any node a declaration or reference can be
 tree.sourceSlice(start, end);             // a String over the source, no copy
@@ -791,11 +792,12 @@ semantic.parentOf(node)             // ?ast.NodeIndex
 semantic.ancestors(node)            // the node, then each parent up to the root
 
 semantic.symbol(id)                 // also reference(id) and scopes.get(id)
+semantic.text(symbol.name)          // the text of a symbol's or reference's name
 semantic.decls(symbol)              // each declaration's name node, in source order
-semantic.uses(symbol)               // each ReferenceId to it, in source order
+semantic.uses(symbol)               // an iterator over each ReferenceId to it, in source order
 
 semantic.bindings(scope)            // an iterator over the symbols a scope declares, in no order
-semantic.binding(scope, "x")        // ?SymbolId, declared there or a var hoisting through
+semantic.binding(scope, "x")        // ?SymbolId, declared there
 semantic.lookup(scope, "x", .value) // ?SymbolId, as the name resolves from the scope
 semantic.member(ns, "x", .value)    // ?SymbolId, ns.x of a namespace or enum, across merged bodies
 
@@ -808,13 +810,13 @@ The types are in `parser.semantic`. Ids are dense, with symbols ordered by first
 
 ```zig
 pub const Symbol = struct {
-    name: ast.String,
+    name: ast.TextId,
     flags: Flags,   // see Symbols
     scope: ScopeId, // where it lands, the hoist target for a var
 };
 
 pub const Reference = struct {
-    name: ast.String,
+    name: ast.TextId,
     scope: ScopeId,
     node: ast.NodeIndex, // an identifier_reference, jsx_identifier, or identifier_name
     symbol: SymbolId,    // .none for a global or undeclared name
@@ -836,19 +838,19 @@ pub const Scope = struct {
 ```zig
 const name = try tree.addString("renamed");
 for (semantic.decls(symbol)) |node| tree.setName(node, name);
-for (semantic.uses(symbol)) |id| tree.setName(semantic.reference(id).node, name);
+var uses = semantic.uses(symbol);
+while (uses.next()) |id| tree.setName(semantic.reference(id).node, name);
 ```
 
 An enum member is also read as `E.member`, a member access rather than a reference, so a rename of one is incomplete.
 
 ```zig
-for (semantic.symbols, 0..) |symbol, i| {
-    const id: parser.semantic.SymbolId = @fromBackingInt(@intCast(i));
-    if (semantic.uses(id).len == 0) std.debug.print("unused {s}\n", .{tree.string(symbol.name)});
+for (semantic.symbols) |symbol| {
+    if (symbol.first_use == .none) std.debug.print("unused {s}\n", .{semantic.text(symbol.name)});
 }
 
 for (semantic.references) |reference| {
-    if (reference.symbol == .none) std.debug.print("undeclared {s}\n", .{tree.string(reference.name)});
+    if (reference.symbol == .none) std.debug.print("undeclared {s}\n", .{semantic.text(reference.name)});
 }
 ```
 
@@ -1067,7 +1069,7 @@ for (names.nodes.items) |node| {
 ctx.inTypePosition()
 ctx.inTsNamespace()
 ctx.scope                          // as in scoped
-ctx.symbols.binding(scope, name)   // ?SymbolId, a name declared so far
+ctx.binding(scope, name)           // ?SymbolId, a name declared so far
 ctx.symbols.ownBinding(scope, name)
 ctx.symbols.symbol(id)
 ```
@@ -1082,13 +1084,13 @@ The model covers the whole tree, so `.skip` and `.stop` only mute the visitor.
 const transform = traverser.transform;
 
 const AddToMultiply = struct {
-    pub fn enter_binary_expression(_: *AddToMultiply, expr: ast.BinaryExpression, index: ast.NodeIndex, ctx: *transform.Ctx) traverser.Action {
+    pub fn enter_binary_expression(_: *AddToMultiply, expr: ast.BinaryExpression, index: ast.NodeIndex, ctx: *transform.Ctx) std.mem.Allocator.Error!traverser.Action {
         if (expr.operator == .add) {
-            ctx.tree.setData(index, .{ .binary_expression = .{
+            try ctx.tree.setData(index, .binary_expression, .{
                 .left = expr.left,
                 .right = expr.right,
                 .operator = .multiply,
-            } });
+            });
         }
         return .proceed;
     }
@@ -1112,12 +1114,12 @@ A mode is a context type over one walker.
 pub fn walk(comptime C: type, comptime V: type, visitor: *V, ctx: *C, comptime options: traverser.Options) std.mem.Allocator.Error!void
 ```
 
-A context has a `tree` field, a `*ast.Tree` to edit or a `*const ast.Tree` to read, and an optional `path: traverser.NodePath`, which its `enter` and `exit` push and pop. The walk calls these optional methods around the visitor's hooks, with the tag known at compile time.
+A context has a `tree` field, a `*ast.Tree` to edit or a `*const ast.Tree` to read, and an optional `path: traverser.NodePath`, which the walk keeps. The walk calls these optional methods around the visitor's hooks, with the tag known at compile time.
 
 ```zig
-pub fn enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast.NodeData) std.mem.Allocator.Error!void
-pub fn post_enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast.NodeData) std.mem.Allocator.Error!void
-pub fn exit(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast.NodeData) void
+pub fn enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, fields: ast.Fields(tag)) std.mem.Allocator.Error!void
+pub fn post_enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, fields: ast.Fields(tag)) std.mem.Allocator.Error!void
+pub fn exit(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex) void
 ```
 
 `.whole_tree = true` calls the context for every node, even under a `.skip`, so a context that builds a model of the whole tree sees all of it. [basic.zig](https://github.com/yuku-toolchain/yuku/blob/main/src/parser/traverser/basic.zig) is the smallest mode.

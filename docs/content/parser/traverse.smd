@@ -126,7 +126,7 @@ for (names.nodes.items) |node| {
 ctx.inTypePosition()
 ctx.inTsNamespace()
 ctx.scope                          // as in scoped
-ctx.symbols.binding(scope, name)   // ?SymbolId, a name declared so far
+ctx.binding(scope, name)           // ?SymbolId, a name declared so far
 ctx.symbols.ownBinding(scope, name)
 ctx.symbols.symbol(id)
 ```
@@ -141,13 +141,13 @@ The model covers the whole tree, so `.skip` and `.stop` only mute the visitor.
 const transform = traverser.transform;
 
 const AddToMultiply = struct {
-    pub fn enter_binary_expression(_: *AddToMultiply, expr: ast.BinaryExpression, index: ast.NodeIndex, ctx: *transform.Ctx) traverser.Action {
+    pub fn enter_binary_expression(_: *AddToMultiply, expr: ast.BinaryExpression, index: ast.NodeIndex, ctx: *transform.Ctx) std.mem.Allocator.Error!traverser.Action {
         if (expr.operator == .add) {
-            ctx.tree.setData(index, .{ .binary_expression = .{
+            try ctx.tree.setData(index, .binary_expression, .{
                 .left = expr.left,
                 .right = expr.right,
                 .operator = .multiply,
-            } });
+            });
         }
         return .proceed;
     }
@@ -171,12 +171,12 @@ A mode is a context type over one walker.
 pub fn walk(comptime C: type, comptime V: type, visitor: *V, ctx: *C, comptime options: traverser.Options) std.mem.Allocator.Error!void
 ```
 
-A context has a `tree` field, a `*ast.Tree` to edit or a `*const ast.Tree` to read, and an optional `path: traverser.NodePath`, which its `enter` and `exit` push and pop. The walk calls these optional methods around the visitor's hooks, with the tag known at compile time.
+A context has a `tree` field, a `*ast.Tree` to edit or a `*const ast.Tree` to read, and an optional `path: traverser.NodePath`, which the walk keeps. The walk calls these optional methods around the visitor's hooks, with the tag known at compile time.
 
 ```zig
-pub fn enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast.NodeData) std.mem.Allocator.Error!void
-pub fn post_enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast.NodeData) std.mem.Allocator.Error!void
-pub fn exit(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, data: ast.NodeData) void
+pub fn enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, fields: ast.Fields(tag)) std.mem.Allocator.Error!void
+pub fn post_enter(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex, fields: ast.Fields(tag)) std.mem.Allocator.Error!void
+pub fn exit(self: *C, comptime tag: ast.NodeTag, index: ast.NodeIndex) void
 ```
 
 `.whole_tree = true` calls the context for every node, even under a `.skip`, so a context that builds a model of the whole tree sees all of it. [basic.zig](https://github.com/yuku-toolchain/yuku/blob/main/src/parser/traverser/basic.zig) is the smallest mode.

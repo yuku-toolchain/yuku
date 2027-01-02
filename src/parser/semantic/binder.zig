@@ -7,6 +7,7 @@ const dialect = @import("../dialect.zig");
 
 const Allocator = std.mem.Allocator;
 const String = ast.String;
+const TextId = ast.TextId;
 const NodeIndex = ast.NodeIndex;
 const ScopeId = sc.ScopeId;
 
@@ -23,125 +24,14 @@ const NodeLink = packed struct(u32) {
     const none: NodeLink = .{ .id = std.math.maxInt(u31), .reference = true };
 };
 
-const ScopeMap = struct {
-    slots: [*]Slot = @constCast(&no_slots),
-    mask: u32 = 0,
-    len: u32 = 0,
-
-    const empty: ScopeMap = .{};
-
-    const Slot = struct {
-        name: [*]const u8,
-        hash: u32,
-        id: SymbolId,
-
-        const free: Slot = .{ .name = "", .hash = 0, .id = .none };
-    };
-
-    const no_slots = [1]Slot{.free};
-
-    const capacity_min = 4;
-
-    inline fn get(
-        self: *const ScopeMap,
-        symbols: []const Symbol,
-        name: []const u8,
-        hash: NameHash,
-    ) ?SymbolId {
-        const index = self.find(symbols, name, hash) orelse return null;
-        return self.slots[index].id;
-    }
-
-    inline fn find(
-        self: *const ScopeMap,
-        symbols: []const Symbol,
-        name: []const u8,
-        hash: NameHash,
-    ) ?u32 {
-        const tag = hash.tag();
-        var index = tag & self.mask;
-        while (true) : (index = (index + 1) & self.mask) {
-            const slot = self.slots[index];
-            if (slot.id == .none) return null;
-            if (slot.hash != tag) continue;
-            const bound = symbols[@backingInt(slot.id)].name;
-            if (bound.end - bound.start != name.len) continue;
-            if (nameEql(slot.name[0..name.len], name)) return index;
-        }
-    }
-
-    fn putNew(
-        self: *ScopeMap,
-        allocator: Allocator,
-        name: []const u8,
-        hash: NameHash,
-        id: SymbolId,
-    ) Allocator.Error!void {
-        std.debug.assert(id != .none);
-        if (self.len == (self.mask + 1) / 4 * 3) try self.grow(allocator);
-        const tag = hash.tag();
-        var index = tag & self.mask;
-        while (self.slots[index].id != .none) index = (index + 1) & self.mask;
-        self.slots[index] = .{ .name = name.ptr, .hash = tag, .id = id };
-        self.len += 1;
-    }
-
-    noinline fn grow(self: *ScopeMap, allocator: Allocator) Allocator.Error!void {
-        const old = self.slots[0 .. self.mask + 1];
-        std.debug.assert(old.len < std.math.maxInt(u32) / 2);
-        const capacity: u32 = @max(capacity_min, (self.mask + 1) * 2);
-        const slots = try allocator.alloc(Slot, capacity);
-        @memset(slots, Slot.free);
-        const mask = capacity - 1;
-        for (old) |slot| {
-            if (slot.id == .none) continue;
-            var index = slot.hash & mask;
-            while (slots[index].id != .none) index = (index + 1) & mask;
-            slots[index] = slot;
-        }
-        if (self.mask != 0) allocator.free(old);
-        self.slots = slots.ptr;
-        self.mask = mask;
-    }
-
-    fn removeAt(self: *ScopeMap, index: u32) void {
-        std.debug.assert(index <= self.mask);
-        std.debug.assert(self.slots[index].id != .none);
-        var hole = index;
-        var next = (hole + 1) & self.mask;
-        while (self.slots[next].id != .none) : (next = (next + 1) & self.mask) {
-            const home = self.slots[next].hash & self.mask;
-            if ((next -% home) & self.mask >= (next -% hole) & self.mask) {
-                self.slots[hole] = self.slots[next];
-                hole = next;
-            }
-        }
-        self.slots[hole].id = .none;
-        self.len -= 1;
-    }
-
-    inline fn iterator(self: *const ScopeMap) Iterator {
-        return .{ .slots = self.slots[0 .. self.mask + 1] };
-    }
-
-    /// Yields the symbols declared directly in a scope.
-    const Iterator = struct {
-        slots: []const Slot,
-        index: usize = 0,
-
-        /// The next symbol id, or `null` when done.
-        pub fn next(self: *Iterator) ?SymbolId {
-            while (self.index < self.slots.len) {
-                const id = self.slots[self.index].id;
-                self.index += 1;
-                if (id != .none) return id;
-            }
-            return null;
-        }
-    };
+const Name = struct {
+    symbol: SymbolId = .none,
+    visible: SymbolId = .none,
+    last_use: ReferenceId = .none,
+    hoisted_from: ScopeId = .root,
 };
 
-const Range = struct {
+pub const Range = extern struct {
     start: u32 = 0,
     len: u32 = 0,
 
@@ -162,11 +52,14 @@ const Range = struct {
 };
 
 /// A declared binding, shared by every declaration that legally merges under its name.
-pub const Symbol = struct {
-    name: String,
+pub const Symbol = extern struct {
+    name: TextId,
     flags: Flags,
     /// The scope the symbol lands in, the hoist target for a hoisting `var`.
     scope: sc.ScopeId,
+    sibling: SymbolId = .none,
+    namesake: SymbolId = .none,
+    first_use: ReferenceId = .none,
 
     pub const Flags = packed struct(u32) {
         function_scoped_var: bool = false,
@@ -315,8 +208,8 @@ pub const Symbol = struct {
 };
 
 /// A use of a name by an identifier reference, a JSX tag, or a type predicate parameter.
-pub const Reference = struct {
-    name: String,
+pub const Reference = extern struct {
+    name: TextId,
     /// The scope the reference appears in.
     scope: sc.ScopeId,
     /// The referencing node.
@@ -324,15 +217,16 @@ pub const Reference = struct {
     /// The resolved symbol, or `.none`.
     symbol: SymbolId = .none,
     flags: Flags = .{},
+    next_use: ReferenceId = .none,
 
-    pub const Flags = packed struct(u8) {
+    pub const Flags = packed struct(u32) {
         /// Whether the reference assigns its binding.
         write: bool = false,
         /// The declaration space this position resolves in.
         space: Space = .value,
         /// Whether the use is erased with the types.
         type_position: bool = false,
-        _: u3 = 0,
+        _: u27 = 0,
     };
 
     /// The declaration space a reference resolves in, as in TypeScript.
@@ -355,17 +249,14 @@ pub const Semantic = struct {
     /// Every scope, indexed by `ScopeId`.
     scopes: sc.ScopeTree,
     /// Every symbol in declaration order, indexed by `SymbolId`.
-    symbols: []const Symbol,
+    symbols: []Symbol,
     /// Every reference in source order, indexed by `ReferenceId`.
-    references: []const Reference,
+    references: []Reference,
 
+    texts: ast.Interner,
+    names: []const Name,
     decl_nodes: []const NodeIndex,
     decl_ranges: []const Range,
-    use_ids: []const ReferenceId,
-    use_ranges: []const Range,
-    scope_maps: []const ScopeMap,
-    scope_names: []const u64,
-    hoisting_variables: []const ScopeMap,
     /// Per scope, the next body of the same namespace or enum in a cycle, or `.none`.
     next_bodies: []const ScopeId,
     /// Per namespace or enum symbol, a body on its `next_bodies` cycle.
@@ -375,7 +266,30 @@ pub const Semantic = struct {
     node_links: []const NodeLink,
 
     /// Yields the symbols declared directly in a scope.
-    pub const BindingIterator = ScopeMap.Iterator;
+    pub const BindingIterator = struct {
+        symbols: []const Symbol,
+        current: SymbolId,
+
+        /// The next symbol id, or `null` when done.
+        pub fn next(self: *BindingIterator) ?SymbolId {
+            const id = self.current;
+            if (id == .none) return null;
+            self.current = self.symbols[@backingInt(id)].sibling;
+            return id;
+        }
+    };
+
+    pub const UseIterator = struct {
+        references: []const Reference,
+        current: ReferenceId,
+
+        pub fn next(self: *UseIterator) ?ReferenceId {
+            const id = self.current;
+            if (id == .none) return null;
+            self.current = self.references[@backingInt(id)].next_use;
+            return id;
+        }
+    };
 
     /// Yields node indices from a starting node up to the root.
     pub const AncestorIterator = struct {
@@ -439,22 +353,22 @@ pub const Semantic = struct {
     }
 
     /// Every reference to `id` in source order.
-    pub fn uses(self: Semantic, id: SymbolId) []const ReferenceId {
-        const range = self.use_ranges[@backingInt(id)];
-        return self.use_ids[range.start..][0..range.len];
+    pub fn uses(self: Semantic, id: SymbolId) UseIterator {
+        return .{ .references = self.references, .current = self.symbol(id).first_use };
     }
 
-    /// The binding of `name` in the scope alone, a hoisting `var` passing through included.
+    pub fn text(self: Semantic, name: TextId) []const u8 {
+        return self.texts.text(name);
+    }
+
+    /// The binding of `name` that the scope declares.
     pub fn binding(self: Semantic, scope_id: ScopeId, name: []const u8) ?SymbolId {
-        const hash: NameHash = .of(name);
-        const index = @backingInt(scope_id);
-        return self.scope_maps[index].get(self.symbols, name, hash) orelse
-            self.hoisting_variables[index].get(self.symbols, name, hash);
+        return self.bindingsOf().own(scope_id, self.texts.find(name) orelse return null);
     }
 
     /// Iterates the symbols declared directly in the scope.
     pub fn bindings(self: Semantic, scope_id: ScopeId) BindingIterator {
-        return self.scope_maps[@backingInt(scope_id)].iterator();
+        return .{ .symbols = self.symbols, .current = self.scopes.get(scope_id).symbols };
     }
 
     /// The nearest binding of `name` visible in `space` from the scope.
@@ -464,7 +378,7 @@ pub const Semantic = struct {
         name: []const u8,
         space: Reference.Space,
     ) ?SymbolId {
-        return self.resolveFrom(scope_id, name, space, null);
+        return self.resolve(scope_id, self.texts.find(name) orelse return null, space, null);
     }
 
     /// The member `name` of the namespace or enum `owner` visible in `space`, as `owner.name`
@@ -476,78 +390,46 @@ pub const Semantic = struct {
         space: Reference.Space,
     ) ?SymbolId {
         const first = self.owner_bodies.get(owner) orelse return null;
-        const members = self.bodies();
-        const hash: NameHash = .of(name);
+        const id = self.texts.find(name) orelse return null;
+        const members = self.bindingsOf();
         var body = first;
         while (true) {
-            if (members.shared(body, body, name, hash, space)) |id| return id;
+            if (members.shared(body, body, id, space)) |found| return found;
             body = self.next_bodies[@backingInt(body)];
             if (body == first) return null;
         }
     }
 
-    fn bodies(self: *const Semantic) Bodies {
+    fn bindingsOf(self: *const Semantic) Bindings {
         return .{
             .scopes = self.scopes.list,
-            .scope_maps = self.scope_maps,
             .symbols = self.symbols,
-            .next = self.next_bodies,
+            .names = self.names,
+            .next_bodies = self.next_bodies,
         };
     }
 
-    const Position = struct { tree: *const ast.Tree, reference: *const Reference };
-
-    inline fn resolve(
-        self: *const Semantic,
-        at: Position,
-        named_above: []const ScopeId,
-        shares_members: bool,
-    ) SymbolId {
-        const ref = at.reference;
-        const name = at.tree.string(ref.name);
-        const hash: NameHash = .of(name);
-        const space = ref.flags.space;
-        const bit = hash.bit();
-
-        var scope = ref.scope;
-        if ((space == .value or space == .typeof) and lexical.isArguments(name)) {
-            return self.resolveFrom(scope, name, space, at) orelse .none;
-        }
-        while (scope != .none) : (scope = named_above[@backingInt(scope)]) {
-            const index = @backingInt(scope);
-            if (self.scope_names[index] & bit == 0) continue;
-            if (self.scope_maps[index].get(self.symbols, name, hash)) |id| {
-                if (plainlyVisible(self.symbols[@backingInt(id)].flags, ref.flags)) return id;
-                break;
-            }
-            if (shares_members and self.next_bodies[index] != .none) break;
-        }
-        if (scope == .none) return .none;
-        return self.resolveFrom(scope, name, space, at) orelse .none;
-    }
-
-    noinline fn resolveFrom(
+    fn resolve(
         self: *const Semantic,
         start: ScopeId,
-        name: []const u8,
+        name: TextId,
         space: Reference.Space,
         position: ?Position,
     ) ?SymbolId {
-        const hash: NameHash = .of(name);
-        const members = self.bodies();
+        const members = self.bindingsOf();
         // an implicit arguments object hides outer bindings but not its own scope's (10.2.11)
         const arguments_barrier = position != null and
-            (space == .value or space == .typeof) and lexical.isArguments(name);
+            (space == .value or space == .typeof) and lexical.isArguments(self.text(name));
 
         var it = self.scopes.ancestors(start);
         while (it.next()) |ancestor| {
-            if (hash.find(self.scope_maps, self.scope_names, self.symbols, ancestor, name)) |id| {
+            if (members.own(ancestor, name)) |id| {
                 const sym = self.symbol(id);
                 if (sym.flags.visibleIn(space)) {
-                    if (position == null or self.visibleAt(position.?, sym)) return id;
+                    if (position == null or position.?.sees(sym)) return id;
                 }
             }
-            if (members.sharedMember(ancestor, name, hash, space)) |id| return id;
+            if (members.sharedMember(ancestor, name, space)) |id| return id;
             if (arguments_barrier) {
                 if (isArgumentsBarrier(position.?.tree, self.scopes.get(ancestor))) return null;
             }
@@ -555,59 +437,78 @@ pub const Semantic = struct {
         return null;
     }
 
+    fn resolvesPastBody(self: *const Semantic, ref: Reference) bool {
+        const found: ScopeId = if (ref.symbol != .none) self.symbol(ref.symbol).scope else .none;
+        var it = self.scopes.ancestors(ref.scope);
+        while (it.next()) |ancestor| {
+            if (ancestor == found) return false;
+            const next = self.next_bodies[@backingInt(ancestor)];
+            if (next != .none and next != ancestor) return true;
+        }
+        return false;
+    }
+};
+
+const Position = struct {
+    tree: *const ast.Tree,
+    scopes: []const sc.Scope,
+    node_parents: []const NodeIndex,
+    node: NodeIndex,
+    in_type: bool,
+
     // infer variables exist only in their conditional's true branch, class type
     // parameters are hidden in static members (TS2302) and computed keys (TS2467)
-    fn visibleAt(self: *const Semantic, at: Position, sym: Symbol) bool {
-        const tree = at.tree;
-        const node = at.reference.node;
-        const scope_node = self.scopes.get(sym.scope).node;
+    fn sees(self: Position, sym: Symbol) bool {
+        const tree = self.tree;
+        const scope_node = self.scopes[@backingInt(sym.scope)].node;
         if (sym.flags.type_parameter) return switch (tree.data(scope_node)) {
-            .ts_conditional_type => |cond| self.inBranch(node, scope_node, cond.true_type),
-            .class, .ts_interface_declaration => !self.hidesTypeParameters(tree, node, scope_node),
+            .ts_conditional_type => |cond| self.inBranch(scope_node, cond.true_type),
+            .class, .ts_interface_declaration => !self.hidesTypeParameters(scope_node),
             else => true,
         };
-        if (!at.reference.flags.type_position) return true;
+        if (!self.in_type) return true;
         if (sym.flags.parameter) {
             const type_parameters = typeParametersOf(tree, scope_node);
-            return type_parameters == .null or !self.hasAncestor(node, type_parameters);
+            return type_parameters == .null or !self.isInside(type_parameters);
         }
         if (sym.flags.isHoistingVar()) {
             const body = switch (tree.data(scope_node)) {
                 inline .function, .arrow_function_expression => |f| f.body,
                 else => return true,
             };
-            return self.hasAncestor(node, body);
+            return self.isInside(body);
         }
         return true;
     }
 
-    fn hasAncestor(self: *const Semantic, node: NodeIndex, ancestor: NodeIndex) bool {
+    fn parentOf(self: Position, node: NodeIndex) NodeIndex {
+        return self.node_parents[@backingInt(node)];
+    }
+
+    fn isInside(self: Position, ancestor: NodeIndex) bool {
         std.debug.assert(ancestor != .null);
-        var it = self.ancestors(self.node_parents[@backingInt(node)]);
-        while (it.next()) |current| {
+        var current = self.parentOf(self.node);
+        while (current != .null) : (current = self.parentOf(current)) {
             if (current == ancestor) return true;
         }
         return false;
     }
 
-    fn inBranch(self: *const Semantic, node: NodeIndex, root: NodeIndex, branch: NodeIndex) bool {
-        var it = self.ancestors(node);
-        var child = it.next().?;
-        while (it.next()) |parent| : (child = parent) {
-            if (parent == root) return child == branch;
+    fn inBranch(self: Position, root: NodeIndex, branch: NodeIndex) bool {
+        var child = self.node;
+        while (child != .null) : (child = self.parentOf(child)) {
+            if (self.parentOf(child) == root) return child == branch;
         }
         return false;
     }
 
-    fn hidesTypeParameters(
-        self: *const Semantic,
-        tree: *const ast.Tree,
-        node: NodeIndex,
-        owner: NodeIndex,
-    ) bool {
-        var it = self.ancestors(node);
-        var child = it.next().?;
-        while (it.next()) |parent| : (child = parent) {
+    fn hidesTypeParameters(self: Position, owner: NodeIndex) bool {
+        const tree = self.tree;
+        var child = self.node;
+        while (true) {
+            const parent = self.parentOf(child);
+            if (parent == .null) return false;
+            defer child = parent;
             switch (tree.data(parent)) {
                 .class => |cls| if (parent == owner and child == cls.super_class) return true,
                 inline .method_definition,
@@ -615,12 +516,12 @@ pub const Semantic = struct {
                 .ts_property_signature,
                 .ts_method_signature,
                 => |member_node| {
-                    const body = self.node_parents[@backingInt(parent)];
+                    const body = self.parentOf(parent);
                     if (member_node.computed and member_node.key == child and body != .null and
-                        self.node_parents[@backingInt(body)] == owner) return true;
+                        self.parentOf(body) == owner) return true;
                 },
                 .class_body => {
-                    if (self.node_parents[@backingInt(parent)] != owner) continue;
+                    if (self.parentOf(parent) != owner) continue;
                     return switch (tree.data(child)) {
                         inline .method_definition,
                         .property_definition,
@@ -633,26 +534,33 @@ pub const Semantic = struct {
                 else => {},
             }
         }
-        return false;
     }
 };
 
-const Bodies = struct {
+const Bindings = struct {
     scopes: []const sc.Scope,
-    scope_maps: []const ScopeMap,
     symbols: []const Symbol,
-    next: []const ScopeId,
+    names: []const Name,
+    next_bodies: []const ScopeId,
+
+    fn own(self: Bindings, scope: ScopeId, name: TextId) ?SymbolId {
+        var id = self.names[@backingInt(name)].symbol;
+        while (id != .none) {
+            const sym = &self.symbols[@backingInt(id)];
+            if (@backingInt(sym.scope) <= @backingInt(scope)) return if (sym.scope == scope) id else null;
+            id = sym.namesake;
+        }
+        return null;
+    }
 
     fn shared(
-        self: Bodies,
+        self: Bindings,
         from: ScopeId,
         body: ScopeId,
-        name: []const u8,
-        hash: NameHash,
+        name: TextId,
         space: Reference.Space,
     ) ?SymbolId {
-        const map = &self.scope_maps[@backingInt(body)];
-        const id = map.get(self.symbols, name, hash) orelse return null;
+        const id = self.own(body, name) orelse return null;
         const flags = self.symbols[@backingInt(id)].flags;
         const in_enum = self.scopes[@backingInt(from)].kind != .ts_module;
         const is_shared = if (in_enum) flags.enum_member else flags.exported;
@@ -660,98 +568,21 @@ const Bodies = struct {
     }
 
     fn sharedMember(
-        self: Bodies,
+        self: Bindings,
         scope_id: ScopeId,
-        name: []const u8,
-        hash: NameHash,
+        name: TextId,
         space: Reference.Space,
     ) ?SymbolId {
-        // the tracker sizes `next` on demand, past its end no scope is a body
-        if (@backingInt(scope_id) >= self.next.len) return null;
-        var body = self.next[@backingInt(scope_id)];
+        // the tracker sizes `next_bodies` on demand, past its end no scope is a body
+        if (@backingInt(scope_id) >= self.next_bodies.len) return null;
+        var body = self.next_bodies[@backingInt(scope_id)];
         if (body == .none) return null;
-        while (body != scope_id) : (body = self.next[@backingInt(body)]) {
-            if (self.shared(scope_id, body, name, hash, space)) |id| return id;
+        while (body != scope_id) : (body = self.next_bodies[@backingInt(body)]) {
+            if (self.shared(scope_id, body, name, space)) |id| return id;
         }
         return null;
     }
 };
-
-const NameHash = struct {
-    value: u64,
-
-    const keys = [3]u64{ 0xa0761d6478bd642f, 0xe7037ed1a0b428db, 0x8ebc6af09c88c6e3 };
-
-    inline fn of(name: []const u8) NameHash {
-        const len = name.len;
-        var low: u64 = 0;
-        var high: u64 = 0;
-        if (len >= 8) {
-            low = word(u64, name, 0);
-            high = word(u64, name, len - 8);
-            var offset: usize = 8;
-            while (offset + 8 < len) : (offset += 8) {
-                low = mix(low ^ word(u64, name, offset), keys[2]);
-            }
-        } else if (len >= 4) {
-            low = word(u32, name, 0);
-            high = word(u32, name, len - 4);
-        } else if (len > 0) {
-            low = @as(u64, name[0]) | @as(u64, name[len >> 1]) << 8 | @as(u64, name[len - 1]) << 16;
-        }
-        return .{ .value = mix(low ^ keys[0], high ^ keys[1] ^ len) };
-    }
-
-    inline fn mix(a: u64, b: u64) u64 {
-        const product = @as(u128, a) *% b;
-        return @as(u64, @truncate(product)) ^ @as(u64, @truncate(product >> 64));
-    }
-
-    inline fn bit(self: NameHash) u64 {
-        return @as(u64, 1) << @intCast(self.value >> 58);
-    }
-
-    inline fn tag(self: NameHash) u32 {
-        return @truncate(self.value);
-    }
-
-    // a scope's binding of the name, its map skipped when its names rule the name out
-    inline fn find(
-        self: NameHash,
-        maps: []const ScopeMap,
-        names: []const u64,
-        symbols: []const Symbol,
-        scope: ScopeId,
-        name: []const u8,
-    ) ?SymbolId {
-        const index = @backingInt(scope);
-        if (names[index] & self.bit() == 0) return null;
-        return maps[index].get(symbols, name, self);
-    }
-};
-
-inline fn nameEql(a: []const u8, b: []const u8) bool {
-    if (a.len != b.len) return false;
-    const len = a.len;
-    if (len >= 8) {
-        var offset: usize = 0;
-        while (offset + 8 < len) : (offset += 8) {
-            if (word(u64, a, offset) != word(u64, b, offset)) return false;
-        }
-        return word(u64, a, len - 8) == word(u64, b, len - 8);
-    }
-    if (len >= 4) {
-        return word(u32, a, 0) == word(u32, b, 0) and word(u32, a, len - 4) == word(u32, b, len - 4);
-    }
-    for (a, b) |x, y| {
-        if (x != y) return false;
-    }
-    return true;
-}
-
-inline fn word(comptime T: type, bytes: []const u8, offset: usize) T {
-    return std.mem.readInt(T, bytes[offset..][0..@sizeOf(T)], .little);
-}
 
 /// What a semantic walk records.
 pub const Mode = enum {
@@ -769,11 +600,10 @@ pub const SymbolTracker = struct {
     references: std.ArrayList(Reference) = .empty,
     decl_pairs: std.ArrayList(DeclPair) = .empty,
     // parallel to `symbols`
-    first_decls: std.ArrayList(NodeIndex) = .empty,
-    scope_maps: std.ArrayList(ScopeMap) = .empty,
-    // per scope, one bit per name hash bound there, so a resolution skips most maps
-    scope_names: std.ArrayList(u64) = .empty,
-    hoisting_variables: std.ArrayList(ScopeMap) = .empty,
+    origins: std.ArrayList(Origin) = .empty,
+    texts: ast.Interner,
+    names: std.ArrayList(Name) = .empty,
+    shared_bindings: std.AutoHashMapUnmanaged(ScopedName, SymbolId) = .empty,
     next_bodies: std.ArrayList(ScopeId) = .empty,
     export_contexts: std.ArrayList(bool) = .empty,
     last_bodies: std.AutoHashMapUnmanaged(SymbolId, ScopeId) = .empty,
@@ -782,6 +612,14 @@ pub const SymbolTracker = struct {
     body_owner: SymbolId = .none,
     global_body: ScopeId = .none,
     block_functions: std.ArrayList(BlockFunction) = .empty,
+    merged_functions: std.ArrayList(MergedFunction) = .empty,
+    deferred: std.ArrayList(ReferenceId) = .empty,
+    // empty in a `check` walk
+    node_scopes: []ScopeId = &.{},
+    node_parents: []NodeIndex = &.{},
+    node_links: []NodeLink = &.{},
+
+    name: TextId = .empty,
 
     /// What the next `binding_identifier` declares.
     pending: PendingBinding = .{},
@@ -793,9 +631,6 @@ pub const SymbolTracker = struct {
     saved_stack: std.ArrayList(SavedContext) = .empty,
     namespace_lists: std.ArrayList(StatementList) = .empty,
     namespace_path: []const NodeIndex = &.{},
-
-    hashed_name: []const u8 = "",
-    hashed_value: u64 = 0,
 
     pub const ExportState = enum { none, named, default };
 
@@ -837,7 +672,17 @@ pub const SymbolTracker = struct {
     const no_list = std.math.maxInt(u32);
     const in_path: u32 = 1 << 31;
 
-    const BlockFunction = struct { symbol: SymbolId, block: ScopeId };
+    const Origin = struct {
+        declaration: NodeIndex,
+        hoisted_from: ScopeId = .root,
+        shadowed: SymbolId = .none,
+    };
+
+    const ScopedName = struct { scope: ScopeId, name: TextId };
+
+    const BlockFunction = struct { symbol: SymbolId, block: ScopeId, hoists: bool = false };
+
+    const MergedFunction = struct { symbol: SymbolId, into: SymbolId };
 
     const SavedContext = struct {
         pending: PendingBinding,
@@ -868,20 +713,29 @@ pub const SymbolTracker = struct {
 
     pub fn init(tree: *ast.Tree, mode: Mode) Allocator.Error!SymbolTracker {
         const alloc = tree.allocator();
+        const nodes: u32 = @intCast(tree.nodes.items.len);
         var self = SymbolTracker{
             .tree = tree,
             .allocator = alloc,
             .ambient = tree.lang == .dts,
             .excluded_imports = if (tree.isTs()) .{} else Symbol.any_import,
+            .texts = try .init(alloc, &tree.strings, nodes / 32),
         };
 
-        const nodes: u32 = @intCast(tree.nodes.len);
+        try self.names.ensureTotalCapacity(alloc, self.texts.texts.capacity);
+        self.names.appendAssumeCapacity(.{});
         try self.symbols.ensureTotalCapacity(alloc, @max(16, nodes / 12));
-        try self.first_decls.ensureTotalCapacity(alloc, @max(16, nodes / 12));
-        if (mode == .analyze) try self.references.ensureTotalCapacity(alloc, @max(16, nodes / 4));
+        try self.origins.ensureTotalCapacity(alloc, @max(16, nodes / 12));
         try self.decl_pairs.ensureTotalCapacity(alloc, @max(16, nodes / 12));
-        try self.scope_maps.ensureTotalCapacity(alloc, @max(8, nodes / 16));
-        try self.hoisting_variables.ensureTotalCapacity(alloc, @max(8, nodes / 16));
+        if (mode == .analyze) {
+            try self.references.ensureTotalCapacity(alloc, @max(16, nodes / 3));
+            self.node_scopes = try alloc.alloc(ScopeId, nodes);
+            @memset(self.node_scopes, .root);
+            self.node_parents = try alloc.alloc(NodeIndex, nodes);
+            @memset(self.node_parents, .null);
+            self.node_links = try alloc.alloc(NodeLink, nodes);
+            @memset(self.node_links, NodeLink.none);
+        }
         try self.saved_stack.ensureTotalCapacity(alloc, 32);
 
         if (exportsImplicitly(tree)) try self.setExportContext(sc.module_scope, true);
@@ -892,9 +746,9 @@ pub const SymbolTracker = struct {
     pub inline fn setBindingContext(
         self: *SymbolTracker,
         comptime tag: ast.NodeTag,
-        data: ast.NodeData,
+        fields: ast.Fields(tag),
         path: []const NodeIndex,
-        scope: *const sc.ScopeTracker,
+        scope: *sc.ScopeTracker,
     ) Allocator.Error!void {
         std.debug.assert(path.len > 0);
         const parent: NodeIndex = if (path.len > 1) path[path.len - 2] else .null;
@@ -905,18 +759,18 @@ pub const SymbolTracker = struct {
         });
         switch (tag) {
             .export_named_declaration => {
-                const decl = data.export_named_declaration;
                 // a type-only specifier list must not tag the value side
-                if (decl.declaration != .null or decl.export_kind != .type) {
+                if (fields.declaration != .null or fields.export_kind != .type) {
                     self.export_state = .named;
                 }
             },
             .export_default_declaration => self.export_state = .default,
 
+            .binding_identifier => self.name = try self.nameOf(fields.name),
+
             .variable_declaration => {
-                const decl = data.variable_declaration;
-                const ambient = decl.declare or self.ambient;
-                switch (decl.kind) {
+                const ambient = fields.declare or self.ambient;
+                switch (fields.kind) {
                     .@"var" => {
                         const target = scope.get(scope.current).hoist_target;
                         self.pending = .of(.function_scoped_var, ambient, target);
@@ -926,16 +780,15 @@ pub const SymbolTracker = struct {
                     },
                     .let, .@"const", .using, .await_using => {
                         self.pending = .of(.block_scoped_var, ambient, scope.current);
-                        self.pending.flags.const_var = decl.kind != .let;
+                        self.pending.flags.const_var = fields.kind != .let;
                     },
                 }
                 self.pending.excludes = self.pending.excludes.merge(self.excluded_imports);
             },
 
             .function => {
-                const func = data.function;
-                const is_decl = func.type == .function_declaration or
-                    func.type == .ts_declare_function;
+                const is_decl = fields.type == .function_declaration or
+                    fields.type == .ts_declare_function;
                 const outer = scope.get(scope.current).parent;
                 const target = if (is_decl and scope.get(outer).kind == .function_body)
                     scope.get(outer).hoist_target
@@ -948,8 +801,8 @@ pub const SymbolTracker = struct {
                 self.pending = .{
                     .flags = .{
                         .function = true,
-                        .ambient = func.declare or func.type == .ts_declare_function or
-                            func.type == .ts_empty_body_function_expression or self.ambient,
+                        .ambient = fields.declare or fields.type == .ts_declare_function or
+                            fields.type == .ts_empty_body_function_expression or self.ambient,
                     },
                     .excludes = (if (self.tree.isTs())
                         Symbol.Excludes.function
@@ -959,8 +812,8 @@ pub const SymbolTracker = struct {
                         Symbol.Excludes.block_scoped_var).merge(self.excluded_imports),
                     .scope = target,
                     // annex B also binds a sloppy block-level function where a var would (B.3.2)
-                    .block_function = func.type == .function_declaration and !var_like and
-                        !func.async and !func.generator and !self.tree.isTs() and
+                    .block_function = fields.type == .function_declaration and !var_like and
+                        !fields.async and !fields.generator and !self.tree.isTs() and
                         !scope.get(target).flags.strict and isInStatementList(self.tree, parent),
                 };
                 // expression names are local
@@ -968,12 +821,11 @@ pub const SymbolTracker = struct {
             },
 
             .class => {
-                const cls = data.class;
                 const target = scope.get(scope.current).parent;
-                self.pending = .of(.class, cls.declare or self.ambient, target);
+                self.pending = .of(.class, fields.declare or self.ambient, target);
                 self.pending.excludes = self.pending.excludes.merge(self.excluded_imports);
                 // expression names are local
-                if (cls.type != .class_declaration) self.export_state = .none;
+                if (fields.type != .class_declaration) self.export_state = .none;
             },
 
             .formal_parameters => {
@@ -988,10 +840,10 @@ pub const SymbolTracker = struct {
             },
 
             .class_body => self.export_state = .none,
-            .ts_module_block, .ts_enum_body => try self.enterBody(data, parent, scope),
+            .ts_module_block, .ts_enum_body => try self.enterBody(tag, fields, parent, scope),
 
             .import_declaration, .ts_import_equals_declaration => {
-                const type_only = @field(data, @tagName(tag)).import_kind == .type;
+                const type_only = fields.import_kind == .type;
                 self.pending = .{
                     .flags = .{
                         .import = !type_only,
@@ -1006,7 +858,7 @@ pub const SymbolTracker = struct {
                 };
             },
 
-            .import_specifier => if (data.import_specifier.import_kind == .type) {
+            .import_specifier => if (fields.import_kind == .type) {
                 self.pending.flags = .{ .type_import = true, .ambient = self.ambient };
                 self.pending.excludes = Symbol.Excludes.import_binding;
             },
@@ -1016,29 +868,27 @@ pub const SymbolTracker = struct {
             // the id binds outside the scope the tracker pushed for the body
             .ts_interface_declaration, .ts_type_alias_declaration => {
                 const kind = if (tag == .ts_interface_declaration) .interface else .type_alias;
-                const ambient = @field(data, @tagName(tag)).declare or self.ambient;
+                const ambient = fields.declare or self.ambient;
                 self.pending = .of(kind, ambient, scope.get(scope.current).parent);
             },
 
             .ts_enum_declaration => {
-                const decl = data.ts_enum_declaration;
-                const ambient = decl.declare or self.ambient;
-                self.pending = if (decl.is_const)
+                const ambient = fields.declare or self.ambient;
+                self.pending = if (fields.is_const)
                     .of(.const_enum, ambient, scope.current)
                 else
                     .of(.regular_enum, ambient, scope.current);
-                if (decl.declare) self.ambient = true;
+                if (fields.declare) self.ambient = true;
             },
 
             .ts_module_declaration => {
-                const decl = data.ts_module_declaration;
-                const ambient = decl.declare or self.ambient;
+                const ambient = fields.declare or self.ambient;
                 self.body_owner = .none;
-                self.pending = if (try self.isNamespaceInstantiated(decl.body, path))
+                self.pending = if (try self.isNamespaceInstantiated(fields.body, path))
                     .of(.value_module, ambient, scope.current)
                 else
                     .of(.namespace_module, ambient, scope.current);
-                if (decl.declare) self.ambient = true;
+                if (fields.declare) self.ambient = true;
             },
 
             .ts_global_declaration => {
@@ -1048,16 +898,16 @@ pub const SymbolTracker = struct {
 
             // `export as namespace N`
             .ts_namespace_export_declaration => {
-                const id = data.ts_namespace_export_declaration.id;
+                const id = fields.id;
                 self.pending = .of(.namespace_module, true, .root);
-                const name = self.tree.data(id).identifier_name.name;
+                const name = try self.nameOf(self.tree.get(.identifier_name, id).name);
                 _ = try self.declare(name, id, scope.scopes.items);
             },
 
             // the key of a mapped type `[K in T]` is a type parameter
             .ts_type_parameter, .ts_mapped_type => {
                 // an infer declares in the enclosing conditional so its true branch sees it
-                const target = if (parent != .null and self.tree.data(parent) == .ts_infer_type)
+                const target = if (parent != .null and self.tree.tag(parent) == .ts_infer_type)
                     inferScope(scope, path)
                 else
                     scope.current;
@@ -1067,7 +917,7 @@ pub const SymbolTracker = struct {
             },
 
             .dialect => {
-                const shape = dialect.shape(data.dialect.kind);
+                const shape = dialect.shape(fields.kind);
                 if (shape.lexical_bindings) {
                     self.pending = .of(.block_scoped_var, self.ambient, scope.current);
                     self.pending.excludes = self.pending.excludes.merge(self.excluded_imports);
@@ -1082,13 +932,13 @@ pub const SymbolTracker = struct {
 
     noinline fn enterBody(
         self: *SymbolTracker,
-        data: ast.NodeData,
+        comptime tag: ast.NodeTag,
+        fields: ast.Fields(tag),
         parent: NodeIndex,
         scope: *const sc.ScopeTracker,
     ) Allocator.Error!void {
         self.export_state = .none;
-        try self.syncScopeMaps(scope.scopes.items.len);
-        if (parent != .null and self.tree.data(parent) == .ts_global_declaration) {
+        if (parent != .null and self.tree.tag(parent) == .ts_global_declaration) {
             self.global_body = scope.current;
         } else if (self.body_owner != .none) {
             try self.addBody(try self.lastBodyOf(self.body_owner), scope.current);
@@ -1096,8 +946,8 @@ pub const SymbolTracker = struct {
         } else if (try self.lastModuleBody(parent)) |last| {
             try self.addBody(last, scope.current);
         }
-        if (data == .ts_module_block and self.ambient) {
-            const body = self.tree.extra(data.ts_module_block.body);
+        if (tag == .ts_module_block and self.ambient) {
+            const body = self.tree.extra(fields.body);
             try self.setExportContext(scope.current, !hasExportStatement(self.tree, body));
         }
     }
@@ -1121,19 +971,18 @@ pub const SymbolTracker = struct {
         self: *SymbolTracker,
         comptime tag: ast.NodeTag,
         index: NodeIndex,
-        data: ast.NodeData,
-        scope: *const sc.ScopeTracker,
+        fields: ast.Fields(tag),
+        scope: *sc.ScopeTracker,
         type_position: bool,
     ) Allocator.Error!void {
         const scopes = scope.scopes.items;
         switch (tag) {
             .binding_identifier => {
-                const id = data.binding_identifier;
                 const flags = self.pending.flags;
                 // in a type, only type parameters and parameters declare
                 if (type_position and !flags.type_parameter and !flags.parameter) return;
 
-                const sym_id = try self.declare(id.name, index, scopes);
+                const sym_id = try self.declare(self.name, index, scopes);
                 if (flags.namespace_module or flags.regular_enum or flags.const_enum) {
                     self.body_owner = sym_id;
                 }
@@ -1142,30 +991,28 @@ pub const SymbolTracker = struct {
                         .symbol = sym_id,
                         .block = self.pendingTarget(),
                     });
+                    const count = self.block_functions.items.len;
+                    try self.merged_functions.ensureUnusedCapacity(self.allocator, count);
                 }
                 if (flags.isHoistingVar()) {
-                    const name = self.tree.string(id.name);
-                    const hash = self.prehash(name);
-                    const from = scope.current;
-                    try self.passThrough(scopes, from, self.pending.scope, name, hash, sym_id);
+                    self.names.items[@backingInt(self.name)].hoisted_from = scope.current;
+                    self.origins.items[@backingInt(sym_id)].hoisted_from = scope.current;
                 }
             },
             .ts_module_declaration => {
-                const decl = data.ts_module_declaration;
-                if (self.tree.data(decl.id) == .ts_qualified_name) {
-                    try self.declareQualifiedNamespace(decl, scope);
+                if (self.tree.tag(fields.id) == .ts_qualified_name) {
+                    try self.declareQualifiedNamespace(fields, scope);
                 }
             },
             // member names are not binding identifiers, and tsc resolves them lexically
             .ts_enum_member => {
-                const member = data.ts_enum_member;
-                const name = switch (self.tree.data(member.id)) {
+                const name = switch (self.tree.data(fields.id)) {
                     .identifier_name => |id| id.name,
-                    else => static_semantics.stringLiteralLike(self.tree, member.id) orelse return,
+                    else => static_semantics.stringLiteralLike(self.tree, fields.id) orelse return,
                 };
                 const saved = self.pending;
                 self.pending = .of(.enum_member, self.ambient, scope.current);
-                _ = try self.declare(name, member.id, scopes);
+                _ = try self.declare(try self.nameOf(name), fields.id, scopes);
                 self.pending = saved;
             },
             else => {},
@@ -1177,69 +1024,175 @@ pub const SymbolTracker = struct {
         self: *SymbolTracker,
         comptime tag: ast.NodeTag,
         index: NodeIndex,
-        data: ast.NodeData,
+        fields: ast.Fields(tag),
         scope: *const sc.ScopeTracker,
         identifier_flags: Reference.Flags,
     ) Allocator.Error!void {
         switch (tag) {
             .identifier_reference => {
-                const name = data.identifier_reference.name;
-                try self.addReference(name, scope.current, index, identifier_flags);
+                try self.addReference(fields.name, scope, index, identifier_flags);
             },
             // the `v` of `v is T` is an identifier_name, but renamers need its parameter link
             .ts_type_predicate => {
-                const node = data.ts_type_predicate.parameter_name;
+                const node = fields.parameter_name;
                 if (node == .null) return;
                 const name = switch (self.tree.data(node)) {
                     .identifier_name => |id| id.name,
                     else => return,
                 };
-                const param = self.ownBinding(scope.current, self.tree.string(name)) orelse return;
+                const param = self.own(scope.current, try self.nameOf(name)) orelse return;
                 if (!self.symbol(param).flags.parameter) return;
                 const flags: Reference.Flags = .{ .space = .typeof, .type_position = true };
-                try self.addReference(name, scope.current, node, flags);
+                try self.addReference(name, scope, node, flags);
             },
             // a lowercase or dashed tag is an intrinsic element, as the JSX transforms treat it
             .jsx_opening_element, .jsx_closing_element => {
-                const tag_name = @field(data, @tagName(tag)).name;
+                const tag_name = fields.name;
                 const root = jsxTagRoot(self.tree, tag_name) orelse return;
-                const id = self.tree.data(root).jsx_identifier;
+                const id = self.tree.get(.jsx_identifier, root);
                 const text = self.tree.string(id.name);
-                const is_value = if (self.tree.data(tag_name) == .jsx_member_expression)
+                const is_value = if (self.tree.tag(tag_name) == .jsx_member_expression)
                     !std.mem.eql(u8, text, "this")
                 else
                     text.len > 0 and !std.ascii.isLower(text[0]);
                 if (is_value and std.mem.findScalar(u8, text, '-') == null) {
-                    try self.addReference(id.name, scope.current, root, .{});
+                    try self.addReference(id.name, scope, root, .{});
                 }
             },
             else => {},
         }
     }
 
-    fn addReference(
+    inline fn addReference(
         self: *SymbolTracker,
-        name: String,
-        scope: ScopeId,
+        string: String,
+        scope: *const sc.ScopeTracker,
         node: NodeIndex,
         flags: Reference.Flags,
     ) Allocator.Error!void {
-        const ref: Reference = .{ .name = name, .scope = scope, .node = node, .flags = flags };
-        try self.references.append(self.allocator, ref);
+        const id: ReferenceId = @fromBackingInt(@intCast(self.references.items.len));
+        const name = &self.names.items[@backingInt(try self.nameOf(string))];
+        if (self.references.items.len == self.references.capacity) try self.growReferences();
+        const ref = self.references.addOneAssumeCapacity();
+        ref.* = .{
+            .name = @fromBackingInt(@intCast(name - self.names.items.ptr)),
+            .scope = scope.current,
+            .node = node,
+            .flags = flags,
+            .next_use = name.last_use,
+        };
+        self.node_links[@backingInt(node)] = .{ .id = @intCast(@backingInt(id)), .reference = true };
+        const in_decorator = scope.decorator_saved.items.len > 0;
+        if (in_decorator or (string.end - string.start == "arguments".len and
+            lexical.isArguments(self.tree.string(string))))
+        {
+            return self.deferred.append(self.allocator, id);
+        }
+        ref.symbol = self.visibleFrom(name.visible, ref, scope.scopes.items);
+        name.last_use = id;
+    }
+
+    noinline fn growReferences(self: *SymbolTracker) Allocator.Error!void {
+        @branchHint(.cold);
+        try self.references.ensureUnusedCapacity(self.allocator, 1);
+    }
+
+    pub inline fn nameOf(self: *SymbolTracker, string: String) Allocator.Error!TextId {
+        const name = try self.texts.intern(string);
+        if (@backingInt(name) == self.names.items.len) try self.names.append(self.allocator, .{});
+        return name;
+    }
+
+    inline fn visibleFrom(
+        self: *const SymbolTracker,
+        start: SymbolId,
+        ref: *const Reference,
+        scopes: []const sc.Scope,
+    ) SymbolId {
+        var id = start;
+        while (id != .none) : (id = self.origins.items[@backingInt(id)].shadowed) {
+            const sym = &self.symbols.items[@backingInt(id)];
+            if (plainlyVisible(sym.flags, ref.flags)) break;
+            if (sym.flags.visibleIn(ref.flags.space) and
+                self.positionOf(scopes, ref).sees(sym.*)) break;
+        }
+        return id;
+    }
+
+    inline fn capture(self: *SymbolTracker, id: SymbolId, scopes: []const sc.Scope) void {
+        const sym = &self.symbols.items[@backingInt(id)];
+        const use = self.names.items[@backingInt(sym.name)].last_use;
+        if (use == .none) return;
+        const last = @backingInt(self.references.items[@backingInt(use)].scope);
+        if (last >= @backingInt(sym.scope)) self.captureFrom(use, id, scopes);
+    }
+
+    noinline fn captureFrom(
+        self: *SymbolTracker,
+        last: ReferenceId,
+        id: SymbolId,
+        scopes: []const sc.Scope,
+    ) void {
+        const symbols = self.symbols.items;
+        const scope = @backingInt(symbols[@backingInt(id)].scope);
+        var use = last;
+        while (use != .none) {
+            const ref = &self.references.items[@backingInt(use)];
+            if (@backingInt(ref.scope) < scope) return;
+            use = ref.next_use;
+            if (ref.symbol != .none) {
+                if (@backingInt(symbols[@backingInt(ref.symbol)].scope) > scope) continue;
+            }
+            ref.symbol = self.visibleFrom(id, ref, scopes);
+        }
+    }
+
+    pub inline fn close(
+        self: *SymbolTracker,
+        scopes: []sc.Scope,
+        start: ScopeId,
+        end: ScopeId,
+    ) void {
+        var scope = start;
+        while (scope != end) : (scope = scopes[@backingInt(scope)].parent) {
+            if (self.block_functions.items.len > 0) self.hoistBlockFunctions(scope, scopes);
+            var id = scopes[@backingInt(scope)].symbols;
+            while (id != .none) {
+                const sym = &self.symbols.items[@backingInt(id)];
+                const name = &self.names.items[@backingInt(sym.name)];
+                std.debug.assert(name.visible == id);
+                name.visible = self.origins.items[@backingInt(id)].shadowed;
+                id = sym.sibling;
+            }
+        }
+    }
+
+    fn positionOf(
+        self: *const SymbolTracker,
+        scopes: []const sc.Scope,
+        ref: *const Reference,
+    ) Position {
+        return .{
+            .tree = self.tree,
+            .scopes = scopes,
+            .node_parents = self.node_parents,
+            .node = ref.node,
+            .in_type = ref.flags.type_position,
+        };
     }
 
     // `namespace A.B {}` as `namespace A { export namespace B {} }`
     noinline fn declareQualifiedNamespace(
         self: *SymbolTracker,
         decl: ast.TSModuleDeclaration,
-        scope: *const sc.ScopeTracker,
+        scope: *sc.ScopeTracker,
     ) Allocator.Error!void {
         const export_state = self.export_state;
         defer self.export_state = export_state;
         var depth: u32 = 0;
         var head = decl.id;
-        while (self.tree.data(head) == .ts_qualified_name) : (depth += 1) {
-            head = self.tree.data(head).ts_qualified_name.left;
+        while (self.tree.tag(head) == .ts_qualified_name) : (depth += 1) {
+            head = self.tree.get(.ts_qualified_name, head).left;
         }
         var owner: SymbolId = .none;
         var level: u32 = 0;
@@ -1248,7 +1201,7 @@ pub const SymbolTracker = struct {
             var target = scope.current;
             var steps = depth - level;
             while (steps > 0) : (steps -= 1) {
-                part = self.tree.data(part).ts_qualified_name.left;
+                part = self.tree.get(.ts_qualified_name, part).left;
                 target = scope.get(target).parent;
             }
             const name, const node = switch (self.tree.data(part)) {
@@ -1262,7 +1215,7 @@ pub const SymbolTracker = struct {
             if (owner != .none) try self.addBody(try self.lastBodyOf(owner), target);
             self.export_state = if (owner == .none) export_state else .named;
             self.pending.scope = target;
-            owner = try self.declare(name, node, scope.scopes.items);
+            owner = try self.declare(try self.nameOf(name), node, scope.scopes.items);
         }
         self.body_owner = owner;
     }
@@ -1270,32 +1223,29 @@ pub const SymbolTracker = struct {
     // a conflicting declaration keeps the existing flags but still records `node`
     fn declare(
         self: *SymbolTracker,
-        name: String,
+        name: TextId,
         node: NodeIndex,
-        scopes: []const sc.Scope,
+        scopes: []sc.Scope,
     ) Allocator.Error!SymbolId {
-        try self.syncScopeMaps(scopes.len);
-        const target = self.pendingTarget();
         std.debug.assert(node != .null);
-        const name_str = self.tree.string(name);
-        const hash = self.prehash(name_str);
-
+        const target = self.pendingTarget();
         const exported = self.pendingExported(target);
         const is_default = self.export_state == .default;
-        // an export merges across the bodies of its namespace
-        const own = self.bindingHashed(target, name_str, hash);
-        const shared = if (own == null) self.sharedExport(target, name_str, hash, scopes) else null;
-        if (shared) |existing| try self.bind(target, name_str, hash, existing);
-
-        const id = if (own orelse shared) |existing| existing: {
+        const id = if (self.prior(name, scopes)) |existing| existing: {
             const sym = &self.symbols.items[@backingInt(existing)];
+            if (sym.scope != target and self.shares_members) {
+                try self.shared_bindings.put(self.allocator, .{ .scope = target, .name = name }, existing);
+            }
             if (!self.pending.conflicts(sym.flags)) {
                 var merged = sym.flags.merge(self.pending.flags);
                 merged.exported = merged.exported or exported;
                 merged.is_default = merged.is_default or is_default;
                 // an overload implementation emits at runtime, so the merge is non-ambient
                 merged.ambient = sym.flags.ambient and self.pending.flags.ambient;
-                sym.flags = merged;
+                if (merged != sym.flags) {
+                    sym.flags = merged;
+                    self.capture(existing, scopes);
+                }
             }
             break :existing existing;
         } else new: {
@@ -1304,50 +1254,84 @@ pub const SymbolTracker = struct {
             sym.flags.exported = exported;
             sym.flags.is_default = is_default;
             try self.symbols.append(self.allocator, sym);
-            try self.first_decls.append(self.allocator, node);
-            try self.bind(target, name_str, hash, id);
+            try self.origins.append(self.allocator, .{ .declaration = node });
+            self.link(id, scopes);
             break :new id;
         };
         try self.decl_pairs.append(self.allocator, .{ .symbol = id, .node = node });
         return id;
     }
 
-    /// The symbol the pending declaration of `name` merges into, the scope's own binding or an
-    /// export another body of its namespace shares.
-    pub fn prior(self: *SymbolTracker, name: []const u8, scopes: []const sc.Scope) ?SymbolId {
-        const target = self.pendingTarget();
-        const hash = self.prehash(name);
-        return self.bindingHashed(target, name, hash) orelse
-            self.sharedExport(target, name, hash, scopes);
+    inline fn link(self: *SymbolTracker, id: SymbolId, scopes: []sc.Scope) void {
+        const symbols = self.symbols.items;
+        const sym = &symbols[@backingInt(id)];
+        var sibling = &scopes[@backingInt(sym.scope)].symbols;
+        while (sibling.* != .none and @backingInt(sibling.*) > @backingInt(id)) {
+            sibling = &symbols[@backingInt(sibling.*)].sibling;
+        }
+        sym.sibling = sibling.*;
+        sibling.* = id;
+        var namesake = &self.names.items[@backingInt(sym.name)].symbol;
+        while (namesake.* != .none) {
+            const other = &symbols[@backingInt(namesake.*)];
+            if (@backingInt(other.scope) < @backingInt(sym.scope)) break;
+            namesake = &other.namesake;
+        }
+        sym.namesake = namesake.*;
+        namesake.* = id;
+        if (self.node_links.len == 0) return;
+
+        var visible = &self.names.items[@backingInt(sym.name)].visible;
+        while (visible.* != .none) {
+            if (@backingInt(symbols[@backingInt(visible.*)].scope) < @backingInt(sym.scope)) break;
+            visible = &self.origins.items[@backingInt(visible.*)].shadowed;
+        }
+        self.origins.items[@backingInt(id)].shadowed = visible.*;
+        visible.* = id;
+        self.capture(id, scopes);
     }
 
-    fn pendingTarget(self: *const SymbolTracker) ScopeId {
+    fn unlink(self: *SymbolTracker, id: SymbolId, scopes: []sc.Scope) void {
+        const symbols = self.symbols.items;
+        const sym = &symbols[@backingInt(id)];
+        var sibling = &scopes[@backingInt(sym.scope)].symbols;
+        while (sibling.* != id) sibling = &symbols[@backingInt(sibling.*)].sibling;
+        sibling.* = sym.sibling;
+        var namesake = &self.names.items[@backingInt(sym.name)].symbol;
+        while (namesake.* != id) namesake = &symbols[@backingInt(namesake.*)].namesake;
+        namesake.* = sym.namesake;
+    }
+
+    /// The symbol the pending declaration of `name` merges into, the scope's own binding or an
+    /// export another body of its namespace shares.
+    pub inline fn prior(self: *const SymbolTracker, name: TextId, scopes: []const sc.Scope) ?SymbolId {
+        const target = self.pendingTarget();
+        if (self.binding(target, name, scopes)) |id| return id;
+        if (!self.shares_members) return null;
+        if (self.shared_bindings.get(.{ .scope = target, .name = name })) |id| return id;
+        if (!self.pendingExported(target)) return null;
+        return self.bindingsOf(scopes).sharedMember(target, name, .any);
+    }
+
+    inline fn pendingTarget(self: *const SymbolTracker) ScopeId {
         const scope = self.pending.scope;
         return if (scope == self.global_body and self.pendingExported(scope)) .root else scope;
     }
 
-    fn pendingExported(self: *const SymbolTracker, target: ScopeId) bool {
+    inline fn pendingExported(self: *const SymbolTracker, target: ScopeId) bool {
         const index = @backingInt(target);
         const contexts = self.export_contexts.items;
         return self.export_state != .none or (index < contexts.len and contexts[index] and
             !self.pending.flags.intersects(Symbol.any_import));
     }
 
-    fn sharedExport(
-        self: *const SymbolTracker,
-        target: ScopeId,
-        name: []const u8,
-        hash: NameHash,
-        scopes: []const sc.Scope,
-    ) ?SymbolId {
-        if (!self.shares_members or !self.pendingExported(target)) return null;
-        const bodies: Bodies = .{
+    inline fn bindingsOf(self: *const SymbolTracker, scopes: []const sc.Scope) Bindings {
+        return .{
             .scopes = scopes,
-            .scope_maps = self.scope_maps.items,
             .symbols = self.symbols.items,
-            .next = self.next_bodies.items,
+            .names = self.names.items,
+            .next_bodies = self.next_bodies.items,
         };
-        return bodies.sharedMember(target, name, hash, .any);
     }
 
     /// The symbol with the given id.
@@ -1357,81 +1341,29 @@ pub const SymbolTracker = struct {
 
     /// The name node of the first declaration of `id`.
     pub fn firstDeclOf(self: *const SymbolTracker, id: SymbolId) NodeIndex {
-        return self.first_decls.items[@backingInt(id)];
+        return self.origins.items[@backingInt(id)].declaration;
     }
 
     /// The binding of `name` declared directly in `scope`.
     pub fn ownBinding(self: *const SymbolTracker, scope: ScopeId, name: []const u8) ?SymbolId {
-        const index = @backingInt(scope);
-        if (index >= self.scope_maps.items.len) return null;
-        return self.scope_maps.items[index].get(self.symbols.items, name, .of(name));
+        return self.own(scope, self.texts.find(name) orelse return null);
     }
 
-    /// The binding of `name` in `scope`, a hoisting `var` passing through included.
-    pub fn binding(self: *const SymbolTracker, scope: ScopeId, name: []const u8) ?SymbolId {
-        return self.bindingHashed(scope, name, .of(name));
+    pub inline fn own(self: *const SymbolTracker, scope: ScopeId, name: TextId) ?SymbolId {
+        return self.bindingsOf(&.{}).own(scope, name);
     }
 
-    inline fn prehash(self: *SymbolTracker, name: []const u8) NameHash {
-        if (name.ptr != self.hashed_name.ptr or name.len != self.hashed_name.len) {
-            self.hashed_name = name;
-            self.hashed_value = NameHash.of(name).value;
-        }
-        return .{ .value = self.hashed_value };
-    }
-
-    fn bindingHashed(
+    pub fn binding(
         self: *const SymbolTracker,
         scope: ScopeId,
-        name: []const u8,
-        hash: NameHash,
-    ) ?SymbolId {
-        const index = @backingInt(scope);
-        const symbols = self.symbols.items;
-        if (index >= self.scope_maps.items.len) return null;
-        return hash.find(self.scope_maps.items, self.scope_names.items, symbols, scope, name) orelse
-            self.hoisting_variables.items[index].get(symbols, name, hash);
-    }
-
-    fn bind(
-        self: *SymbolTracker,
-        scope: ScopeId,
-        name: []const u8,
-        hash: NameHash,
-        id: SymbolId,
-    ) Allocator.Error!void {
-        const map = &self.scope_maps.items[@backingInt(scope)];
-        std.debug.assert(map.find(self.symbols.items, name, hash) == null);
-        try map.putNew(self.allocator, name, hash, id);
-        self.scope_names.items[@backingInt(scope)] |= hash.bit();
-    }
-
-    // a hoisting name is visible in every scope it passes through, so redeclarations see it
-    fn passThrough(
-        self: *SymbolTracker,
+        name: TextId,
         scopes: []const sc.Scope,
-        from: ScopeId,
-        target: ScopeId,
-        name: []const u8,
-        hash: NameHash,
-        id: SymbolId,
-    ) Allocator.Error!void {
-        var scope = from;
-        while (scope != target and scope != .none) : (scope = scopes[@backingInt(scope)].parent) {
-            const passing = &self.hoisting_variables.items[@backingInt(scope)];
-            if (passing.find(self.symbols.items, name, hash) != null) continue;
-            try passing.putNew(self.allocator, name, hash, id);
-        }
-    }
-
-    inline fn syncScopeMaps(self: *SymbolTracker, count: usize) Allocator.Error!void {
-        if (self.scope_maps.items.len < count) try self.growScopeMaps(count);
-    }
-
-    noinline fn growScopeMaps(self: *SymbolTracker, count: usize) Allocator.Error!void {
-        try padTo(ScopeMap, &self.scope_maps, self.allocator, count, .empty);
-        try padTo(u64, &self.scope_names, self.allocator, count, 0);
-        try padTo(ScopeMap, &self.hoisting_variables, self.allocator, count, .empty);
+    ) ?SymbolId {
+        if (self.own(scope, name)) |id| return id;
+        const from = @backingInt(scope);
+        if (@backingInt(self.names.items[@backingInt(name)].hoisted_from) < from) return null;
+        const id = self.own(scopes[from].hoist_target, name) orelse return null;
+        return if (@backingInt(self.origins.items[@backingInt(id)].hoisted_from) >= from) id else null;
     }
 
     fn setExportContext(self: *SymbolTracker, scope: ScopeId, value: bool) Allocator.Error!void {
@@ -1493,7 +1425,7 @@ pub const SymbolTracker = struct {
             .export_named_declaration => |e| {
                 // `export declare` is a type-only export of a value
                 if (e.declaration != .null) {
-                    if (self.tree.data(e.declaration) == .ts_import_equals_declaration) return true;
+                    if (self.tree.tag(e.declaration) == .ts_import_equals_declaration) return true;
                     return self.isInstantiatingStatement(e.declaration, list, found);
                 }
                 if (e.export_kind == .type) return false;
@@ -1509,12 +1441,12 @@ pub const SymbolTracker = struct {
     // statement list around it that declares x
     fn exportsValue(
         self: *SymbolTracker,
-        specifiers: ast.IndexRange,
+        specifiers: ast.NodeList,
         list: u32,
     ) Allocator.Error!bool {
         const tree = self.tree;
         for (tree.extra(specifiers)) |specifier| {
-            const spec = tree.data(specifier).export_specifier;
+            const spec = tree.get(.export_specifier, specifier);
             if (spec.export_kind == .type) continue;
             const name = switch (tree.data(spec.local)) {
                 .identifier_reference => |id| tree.string(id.name),
@@ -1527,7 +1459,7 @@ pub const SymbolTracker = struct {
                 for (statements) |stmt| {
                     if (!declaresName(tree, stmt, name)) continue;
                     declared = true;
-                    if (tree.data(stmt) == .ts_import_equals_declaration) return true;
+                    if (tree.tag(stmt) == .ts_import_equals_declaration) return true;
                     if (try self.isInstantiatingStatement(stmt, level, true)) return true;
                 }
                 if (declared) break true;
@@ -1584,28 +1516,25 @@ pub const SymbolTracker = struct {
         last.* = body;
     }
 
-    // decided once every scope is complete, as a later `let` of the name rules it out (B.3.2)
+    // decided once the function is complete, as a later `let` of the name rules it out (B.3.2)
     // https://tc39.es/ecma262/#sec-functiondeclarationinstantiation
     // https://tc39.es/ecma262/#sec-globaldeclarationinstantiation
-    fn hoistBlockFunctions(self: *SymbolTracker, scopes: []const sc.Scope) Allocator.Error!void {
-        const functions = self.block_functions.items;
-        if (functions.len == 0) return;
-        const hoists = try self.allocator.alloc(bool, functions.len);
-        for (functions, hoists) |function, *hoist| {
-            hoist.* = self.blockFunctionHoists(function, scopes);
+    noinline fn hoistBlockFunctions(
+        self: *SymbolTracker,
+        target: ScopeId,
+        scopes: []sc.Scope,
+    ) void {
+        const all = self.block_functions.items;
+        var start = all.len;
+        while (start > 0) : (start -= 1) {
+            if (scopes[@backingInt(all[start - 1].block)].hoist_target != target) break;
         }
-
-        var redirects: []SymbolId = &.{};
-        for (functions, hoists) |function, hoist| {
-            if (!hoist) continue;
-            const into = try self.hoistBlockFunction(function, scopes) orelse continue;
-            if (redirects.len == 0) {
-                redirects = try self.allocator.alloc(SymbolId, self.symbols.items.len);
-                @memset(redirects, .none);
-            }
-            redirects[@backingInt(function.symbol)] = into;
+        const functions = all[start..];
+        for (functions) |*function| function.hoists = self.blockFunctionHoists(function.*, scopes);
+        for (functions) |function| {
+            if (function.hoists) self.hoistBlockFunction(function, target, scopes);
         }
-        if (redirects.len > 0) try self.removeMergedSymbols(redirects);
+        self.block_functions.shrinkRetainingCapacity(start);
     }
 
     // only where `var f` in its place is no early error and names no parameter, as 10.2.11 step 32
@@ -1615,16 +1544,17 @@ pub const SymbolTracker = struct {
         function: BlockFunction,
         scopes: []const sc.Scope,
     ) bool {
-        const name = self.tree.string(self.symbol(function.symbol).name);
+        const name = self.symbol(function.symbol).name;
         const block = scopes[@backingInt(function.block)];
         const target = block.hoist_target;
         std.debug.assert(target != function.block);
         // a function's `arguments` stays its arguments object (10.2.11 step 32)
-        if (scopes[@backingInt(target)].kind != .global and lexical.isArguments(name)) return false;
+        if (scopes[@backingInt(target)].kind != .global and
+            lexical.isArguments(self.texts.text(name))) return false;
         var scope_id = block.parent;
         while (true) {
             const scope = scopes[@backingInt(scope_id)];
-            if (self.ownBinding(scope_id, name)) |existing_id| {
+            if (self.own(scope_id, name)) |existing_id| {
                 const flags = self.symbol(existing_id).flags;
                 if (scope_id == target) {
                     if (flags.parameter or flags.block_scoped_var or flags.class) return false;
@@ -1641,71 +1571,68 @@ pub const SymbolTracker = struct {
     fn hoistBlockFunction(
         self: *SymbolTracker,
         function: BlockFunction,
-        scopes: []const sc.Scope,
-    ) Allocator.Error!?SymbolId {
-        const name = self.tree.string(self.symbol(function.symbol).name);
-        const hash: NameHash = .of(name);
-        const block_map = &self.scope_maps.items[@backingInt(function.block)];
-        const slot = block_map.find(self.symbols.items, name, hash) orelse return null;
-        if (block_map.slots[slot].id != function.symbol) return null;
-        block_map.removeAt(slot);
-
-        const target = scopes[@backingInt(function.block)].hoist_target;
-        try self.passThrough(scopes, function.block, target, name, hash, function.symbol);
-        if (self.ownBinding(target, name)) |existing| {
+        target: ScopeId,
+        scopes: []sc.Scope,
+    ) void {
+        const sym = &self.symbols.items[@backingInt(function.symbol)];
+        if (sym.scope != function.block) return;
+        self.unlink(function.symbol, scopes);
+        sym.scope = target;
+        if (self.own(target, sym.name)) |existing| {
             const merged = &self.symbols.items[@backingInt(existing)];
-            merged.flags = merged.flags.merge(self.symbol(function.symbol).flags);
-            return existing;
+            merged.flags = merged.flags.merge(sym.flags);
+            self.capture(existing, scopes);
+            return self.merged_functions.appendAssumeCapacity(.{
+                .symbol = function.symbol,
+                .into = existing,
+            });
         }
-        self.symbols.items[@backingInt(function.symbol)].scope = target;
-        try self.bind(target, name, hash, function.symbol);
-        return null;
+        self.link(function.symbol, scopes);
     }
 
     // bindings are listed by id, so a symbol merged away must leave no gap
-    fn removeMergedSymbols(self: *SymbolTracker, redirects: []const SymbolId) Allocator.Error!void {
+    fn removeMergedSymbols(self: *SymbolTracker, scopes: []sc.Scope) Allocator.Error!void {
         std.debug.assert(self.last_bodies.count() == 0);
-        const ids = try self.allocator.alloc(SymbolId, redirects.len);
+        const symbols = self.symbols.items;
+        const ids = try self.allocator.alloc(SymbolId, symbols.len);
+        @memset(ids, .none);
+        for (self.merged_functions.items) |merged| ids[@backingInt(merged.symbol)] = merged.into;
         var kept: u32 = 0;
-        for (redirects, 0..) |into, old| {
-            if (into != .none) continue;
-            ids[old] = @fromBackingInt(kept);
-            self.symbols.items[kept] = self.symbols.items[old];
-            self.first_decls.items[kept] = self.first_decls.items[old];
+        for (ids, symbols) |*id, sym| {
+            if (id.* != .none) continue;
+            id.* = @fromBackingInt(kept);
+            symbols[kept] = sym;
             kept += 1;
         }
-        for (redirects, ids) |into, *id| {
-            if (into == .none) continue;
-            std.debug.assert(redirects[@backingInt(into)] == .none);
-            id.* = ids[@backingInt(into)];
+        for (self.merged_functions.items) |merged| {
+            ids[@backingInt(merged.symbol)] = ids[@backingInt(merged.into)];
         }
         self.symbols.shrinkRetainingCapacity(kept);
-        self.first_decls.shrinkRetainingCapacity(kept);
 
-        for (self.decl_pairs.items) |*pair| pair.symbol = ids[@backingInt(pair.symbol)];
-        for ([_][]ScopeMap{ self.scope_maps.items, self.hoisting_variables.items }) |maps| {
-            for (maps) |*map| {
-                for (map.slots[0 .. map.mask + 1]) |*slot| {
-                    if (slot.id != .none) slot.id = ids[@backingInt(slot.id)];
-                }
-            }
+        for (self.symbols.items) |*sym| {
+            renumber(ids, &sym.sibling);
+            renumber(ids, &sym.namesake);
         }
+        for (scopes) |*scope| renumber(ids, &scope.symbols);
+        for (self.names.items) |*name| renumber(ids, &name.symbol);
+        for (self.references.items) |*ref| renumber(ids, &ref.symbol);
+        for (self.decl_pairs.items) |*pair| renumber(ids, &pair.symbol);
+    }
+
+    fn renumber(ids: []const SymbolId, id: *SymbolId) void {
+        if (id.* != .none) id.* = ids[@backingInt(id.*)];
     }
 
     /// Finalizes the tracker into a `Semantic` that aliases its storage.
-    pub noinline fn finalize(
-        self: *SymbolTracker,
-        scopes: sc.ScopeTree,
-        node_scopes: []const ScopeId,
-        node_parents: []const NodeIndex,
-    ) Allocator.Error!Semantic {
+    pub noinline fn finalize(self: *SymbolTracker, scope: *sc.ScopeTracker) Allocator.Error!Semantic {
         std.debug.assert(self.saved_stack.items.len == 0);
         std.debug.assert(self.export_state == .none);
         const allocator = self.allocator;
+        const scopes = scope.scopes.items;
 
-        try self.syncScopeMaps(scopes.list.len);
-        try padTo(ScopeId, &self.next_bodies, allocator, scopes.list.len, .none);
-        try self.hoistBlockFunctions(scopes.list);
+        try padTo(ScopeId, &self.next_bodies, allocator, scopes.len, .none);
+        self.close(scopes, scope.current, .none);
+        if (self.merged_functions.items.len > 0) try self.removeMergedSymbols(scopes);
         const symbols = self.symbols.items;
         const references = self.references.items;
         const decls = self.decl_pairs.items;
@@ -1714,65 +1641,44 @@ pub const SymbolTracker = struct {
         @memset(decl_ranges, .{});
         for (decls) |decl| decl_ranges[@backingInt(decl.symbol)].len += 1;
         const decl_nodes = try allocator.alloc(NodeIndex, Range.layout(decl_ranges));
-        for (decls) |decl| decl_nodes[decl_ranges[@backingInt(decl.symbol)].push()] = decl.node;
-
-        const node_links = try allocator.alloc(NodeLink, self.tree.nodes.len);
-        @memset(node_links, NodeLink.none);
         for (decls) |decl| {
+            decl_nodes[decl_ranges[@backingInt(decl.symbol)].push()] = decl.node;
             const id: u31 = @intCast(@backingInt(decl.symbol));
-            node_links[@backingInt(decl.node)] = .{ .id = id, .reference = false };
-        }
-        for (references, 0..) |ref, i| {
-            node_links[@backingInt(ref.node)] = .{ .id = @intCast(i), .reference = true };
+            self.node_links[@backingInt(decl.node)] = .{ .id = id, .reference = false };
         }
 
-        const scope_names = self.scope_names.items;
-        if (self.shares_members) {
-            for (self.next_bodies.items, scope_names) |next, *names| {
-                if (next != .none) names.* = std.math.maxInt(u64);
-            }
-        }
-        const gpa = self.tree.arena.child_allocator;
-        const named_above = try gpa.alloc(ScopeId, scopes.list.len);
-        defer gpa.free(named_above);
-        for (scopes.list, named_above) |scope, *above| {
-            const parent = scope.parent;
-            above.* = if (parent == .none or scope_names[@backingInt(parent)] != 0)
-                parent
-            else
-                named_above[@backingInt(parent)];
-        }
-
-        const use_ranges = try allocator.alloc(Range, symbols.len);
-        @memset(use_ranges, .{});
-        var sem: Semantic = .{
-            .scopes = scopes,
+        const sem: Semantic = .{
+            .scopes = scope.toScopeTree(),
             .symbols = symbols,
             .references = references,
+            .texts = self.texts,
+            .names = self.names.items,
             .decl_nodes = decl_nodes,
             .decl_ranges = decl_ranges,
-            .use_ids = &.{},
-            .use_ranges = use_ranges,
-            .scope_maps = self.scope_maps.items,
-            .scope_names = scope_names,
-            .hoisting_variables = self.hoisting_variables.items,
             .next_bodies = self.next_bodies.items,
             .owner_bodies = self.last_bodies,
-            .node_scopes = node_scopes,
-            .node_parents = node_parents,
-            .node_links = node_links,
+            .node_scopes = self.node_scopes,
+            .node_parents = self.node_parents,
+            .node_links = self.node_links,
         };
-        for (references) |*ref| {
-            const at: Semantic.Position = .{ .tree = self.tree, .reference = ref };
-            ref.symbol = sem.resolve(at, named_above, self.shares_members);
-            if (ref.symbol != .none) use_ranges[@backingInt(ref.symbol)].len += 1;
+        if (self.shares_members) for (references, 0..) |ref, i| {
+            if (!sem.resolvesPastBody(ref)) continue;
+            try self.deferred.append(allocator, @fromBackingInt(@intCast(i)));
+        };
+        for (self.deferred.items) |id| {
+            const ref = &references[@backingInt(id)];
+            const position = self.positionOf(scopes, ref);
+            ref.symbol = sem.resolve(ref.scope, ref.name, ref.flags.space, position) orelse .none;
         }
-        const use_ids = try allocator.alloc(ReferenceId, Range.layout(use_ranges));
-        for (references, 0..) |ref, i| {
+        var i = references.len;
+        while (i > 0) {
+            i -= 1;
+            const ref = &references[i];
             if (ref.symbol == .none) continue;
-            use_ids[use_ranges[@backingInt(ref.symbol)].push()] = @fromBackingInt(@intCast(i));
+            const first = &symbols[@backingInt(ref.symbol)].first_use;
+            ref.next_use = first.*;
+            first.* = @fromBackingInt(@intCast(i));
         }
-        sem.use_ids = use_ids;
         return sem;
     }
 };
@@ -1823,7 +1729,7 @@ fn inferScope(scope: *const sc.ScopeTracker, path: []const NodeIndex) ScopeId {
 // only non-arrow functions hold an arguments object, static blocks have none at all
 fn isArgumentsBarrier(tree: *const ast.Tree, scope: sc.Scope) bool {
     return switch (scope.kind) {
-        .function => tree.data(scope.node) == .function,
+        .function => tree.tag(scope.node) == .function,
         .static_block => true,
         else => false,
     };
@@ -1853,7 +1759,7 @@ fn isInStatementList(tree: *const ast.Tree, parent: NodeIndex) bool {
 pub fn isSimpleCatch(tree: *const ast.Tree, scope: sc.Scope) bool {
     switch (tree.data(scope.node)) {
         .catch_clause => |clause| {
-            return clause.param != .null and tree.data(clause.param) == .binding_identifier;
+            return clause.param != .null and tree.tag(clause.param) == .binding_identifier;
         },
         .dialect => |node| for (tree.extra(node.children)) |child| {
             if (child == .null) continue;
@@ -1869,7 +1775,7 @@ pub fn isSimpleCatch(tree: *const ast.Tree, scope: sc.Scope) bool {
 /// Whether a declaration module without export statements exports all but its imports.
 pub fn exportsImplicitly(tree: *const ast.Tree) bool {
     if (tree.lang != .dts or !tree.isModule()) return false;
-    const body = tree.extra(tree.data(tree.root).program.body);
+    const body = tree.extra(tree.get(.program, tree.root).body);
     return hasModuleSyntax(tree, body) and !hasExportStatement(tree, body);
 }
 
@@ -1882,7 +1788,7 @@ pub fn hasModuleSyntax(tree: *const ast.Tree, statements: []const NodeIndex) boo
         .ts_export_assignment,
         => return true,
         .ts_import_equals_declaration => |decl| {
-            if (tree.data(decl.module_reference) == .ts_external_module_reference) return true;
+            if (tree.tag(decl.module_reference) == .ts_external_module_reference) return true;
         },
         else => {},
     };
@@ -1917,7 +1823,7 @@ fn declaresName(tree: *const ast.Tree, stmt: NodeIndex, name: []const u8) bool {
         => |decl| decl.id,
         .variable_declaration => |decl| {
             for (tree.extra(decl.declarators)) |declarator| {
-                const target = tree.data(declarator).variable_declarator.id;
+                const target = tree.get(.variable_declarator, declarator).id;
                 if (namedIdentifier(tree, target, name)) return true;
             }
             return false;

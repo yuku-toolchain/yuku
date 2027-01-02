@@ -35,18 +35,18 @@ pub fn parseVariableDeclaration(
 
     const context: DeclaratorContext = if (parser.ts_context.ambient) .declare else .normal;
     const declarators = try parseDeclarators(parser, kind, context) orelse return null;
-    return parser.finishStatement(start, .{ .variable_declaration = .{
+    return parser.finishStatement(start, .variable_declaration, .{
         .declarators = declarators,
         .kind = kind,
         .declare = options.is_declare,
-    } });
+    });
 }
 
 pub inline fn parseDeclarators(
     parser: *Parser,
     kind: ast.VariableKind,
     context: DeclaratorContext,
-) Error!?ast.IndexRange {
+) Error!?ast.NodeList {
     const declarators = parser.list();
     defer declarators.deinit();
     try declarators.parseSeparated(null, parseVariableDeclarator, .{ kind, context }) orelse
@@ -111,8 +111,10 @@ inline fn parseVariableDeclarator(
 
     if (definite) try ts.checkDefiniteAssignment(parser, id_span, annotated, init != .null);
 
-    return try parser.finish(start, .{
-        .variable_declarator = .{ .id = id, .init = init, .definite = definite },
+    return try parser.finish(start, .variable_declarator, .{
+        .id = id,
+        .init = init,
+        .definite = definite,
     });
 }
 

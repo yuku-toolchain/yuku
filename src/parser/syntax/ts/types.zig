@@ -56,13 +56,11 @@ inline fn parseConditionalType(parser: *Parser) Error!?ast.NodeIndex {
     if (!try parser.expect(.colon, "Expected ':' in the conditional type", help)) return null;
     const false_type = try parseType(parser) orelse return null;
 
-    return try parser.finish(parser.tree.span(check_type).start, .{
-        .ts_conditional_type = .{
-            .check_type = check_type,
-            .extends_type = extends_type,
-            .true_type = true_type,
-            .false_type = false_type,
-        },
+    return try parser.finish(parser.tree.span(check_type).start, .ts_conditional_type, .{
+        .check_type = check_type,
+        .extends_type = extends_type,
+        .true_type = true_type,
+        .false_type = false_type,
     });
 }
 
@@ -94,10 +92,11 @@ inline fn parseBinaryTypeChain(
     }
 
     const types = try operands.finish();
-    return try parser.finish(start, if (separator == .bitwise_or)
-        .{ .ts_union_type = .{ .types = types } }
-    else
-        .{ .ts_intersection_type = .{ .types = types } });
+    return try parser.finish(
+        start,
+        if (separator == .bitwise_or) .ts_union_type else .ts_intersection_type,
+        .{ .types = types },
+    );
 }
 
 inline fn parsePostfixType(parser: *Parser) Error!?ast.NodeIndex {
@@ -130,7 +129,7 @@ fn parseArrayOrIndexedAccessType(parser: *Parser, element: ast.NodeIndex) Error!
     _ = try parser.take(.left_bracket) orelse return null;
 
     if (try parser.eat(.right_bracket) orelse return null) {
-        return try parser.finish(start, .{ .ts_array_type = .{ .element_type = element } });
+        return try parser.finish(start, .ts_array_type, .{ .element_type = element });
     }
 
     const index = try parseType(parser) orelse return null;
@@ -139,22 +138,22 @@ fn parseArrayOrIndexedAccessType(parser: *Parser, element: ast.NodeIndex) Error!
         "Expected ']' to close the indexed access type",
         "Check that every '[' in the type has a matching ']'",
     )) return null;
-    return try parser.finish(start, .{
-        .ts_indexed_access_type = .{ .object_type = element, .index_type = index },
+    return try parser.finish(start, .ts_indexed_access_type, .{
+        .object_type = element,
+        .index_type = index,
     });
 }
 
 fn parseJSDocPostfix(
     parser: *Parser,
     inner: ast.NodeIndex,
-    comptime tag: std.meta.Tag(ast.NodeData),
+    comptime tag: ast.NodeTag,
 ) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
-    return try parser.finish(parser.tree.span(inner).start, @unionInit(
-        ast.NodeData,
-        @tagName(tag),
-        .{ .type_annotation = inner, .postfix = true },
-    ));
+    return try parser.finish(parser.tree.span(inner).start, tag, .{
+        .type_annotation = inner,
+        .postfix = true,
+    });
 }
 
 inline fn parsePrimaryType(parser: *Parser) Error!?ast.NodeIndex {
@@ -164,26 +163,29 @@ inline fn parsePrimaryType(parser: *Parser) Error!?ast.NodeIndex {
     if (token.tag == .identifier) return @call(.always_inline, parseTypeReference, .{parser});
 
     keyword: {
-        const keyword: ast.NodeData = switch (token.tag) {
-            .any => .{ .ts_any_keyword = .{} },
-            .bigint => .{ .ts_bigint_keyword = .{} },
-            .boolean => .{ .ts_boolean_keyword = .{} },
-            .never => .{ .ts_never_keyword = .{} },
-            .null_literal => .{ .ts_null_keyword = .{} },
-            .number => .{ .ts_number_keyword = .{} },
-            .object => .{ .ts_object_keyword = .{} },
-            .string => .{ .ts_string_keyword = .{} },
-            .symbol => .{ .ts_symbol_keyword = .{} },
-            .undefined => .{ .ts_undefined_keyword = .{} },
-            .unknown => .{ .ts_unknown_keyword = .{} },
-            .void => .{ .ts_void_keyword = .{} },
+        const keyword: ast.NodeTag = switch (token.tag) {
+            .any => .ts_any_keyword,
+            .bigint => .ts_bigint_keyword,
+            .boolean => .ts_boolean_keyword,
+            .never => .ts_never_keyword,
+            .null_literal => .ts_null_keyword,
+            .number => .ts_number_keyword,
+            .object => .ts_object_keyword,
+            .string => .ts_string_keyword,
+            .symbol => .ts_symbol_keyword,
+            .undefined => .ts_undefined_keyword,
+            .unknown => .ts_unknown_keyword,
+            .void => .ts_void_keyword,
             else => break :keyword,
         };
         if (token.isEscaped() or (parser.nextMayStartWith('.') and isDotNext(parser))) {
             break :keyword;
         }
         try parser.advance() orelse return null;
-        return try parser.tree.addNode(keyword, token.span);
+        return try parser.tree.append(.{
+            .head = .{ .tag = @backingInt(keyword) },
+            .span = token.span,
+        });
     }
     return parsePrimaryTypeSlow(parser);
 }
@@ -208,9 +210,7 @@ fn parsePrimaryTypeSlow(parser: *Parser) Error!?ast.NodeIndex {
             else
                 break :literal,
         } orelse return null;
-        return try parser.finish(token.span.start, .{
-            .ts_literal_type = .{ .literal = literal },
-        });
+        return try parser.finish(token.span.start, .ts_literal_type, .{ .literal = literal });
     }
 
     if (!token.isEscaped()) switch (token.tag) {
@@ -246,16 +246,18 @@ fn parseSignedNumericLiteral(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
 
     const argument = try literals.parseNumericLiteral(parser) orelse return null;
-    return try parser.finish(sign.span.start, .{
-        .unary_expression = .{ .argument = argument, .operator = .fromToken(sign.tag) },
+    return try parser.finish(sign.span.start, .unary_expression, .{
+        .argument = argument,
+        .operator = .fromToken(sign.tag),
     });
 }
 
 fn parseTemplateLiteralType(parser: *Parser) Error!?ast.NodeIndex {
     const start = parser.current_token.span.start;
     const parts = try literals.parseTemplateParts(parser, false, parseType) orelse return null;
-    return try parser.finish(start, .{
-        .ts_template_literal_type = .{ .quasis = parts.quasis, .types = parts.substitutions },
+    return try parser.finish(start, .ts_template_literal_type, .{
+        .quasis = parts.quasis,
+        .types = parts.substitutions,
     });
 }
 
@@ -263,7 +265,7 @@ fn parseTemplateLiteralType(parser: *Parser) Error!?ast.NodeIndex {
 pub fn parseTypeAliasBody(parser: *Parser) Error!?ast.NodeIndex {
     if (parser.at(.intrinsic) and !parser.current_token.isEscaped()) {
         if (!continuesType(parser.peekAhead().tag)) {
-            return parser.leaf(.{ .ts_intrinsic_keyword = .{} });
+            return parser.leaf(.ts_intrinsic_keyword, .{});
         }
     }
     return parseType(parser);
@@ -290,11 +292,12 @@ fn parseJSDocNullableOrUnknownType(parser: *Parser) Error!?ast.NodeIndex {
     _ = try parser.take(.question) orelse return null;
 
     if (!isStartOfType(parser.current_token.tag)) {
-        return try parser.tree.addNode(.{ .ts_jsdoc_unknown_type = .{} }, question);
+        return try parser.tree.addNode(.ts_jsdoc_unknown_type, .{}, question);
     }
     const inner = try parseType(parser) orelse return null;
-    return try parser.finish(question.start, .{
-        .ts_jsdoc_nullable_type = .{ .type_annotation = inner, .postfix = false },
+    return try parser.finish(question.start, .ts_jsdoc_nullable_type, .{
+        .type_annotation = inner,
+        .postfix = false,
     });
 }
 
@@ -302,8 +305,9 @@ fn parseJSDocNullableOrUnknownType(parser: *Parser) Error!?ast.NodeIndex {
 fn parseJSDocNonNullableType(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.logical_not) orelse return null;
     const inner = try parsePrimaryType(parser) orelse return null;
-    return try parser.finish(start, .{
-        .ts_jsdoc_non_nullable_type = .{ .type_annotation = inner, .postfix = false },
+    return try parser.finish(start, .ts_jsdoc_non_nullable_type, .{
+        .type_annotation = inner,
+        .postfix = false,
     });
 }
 
@@ -338,8 +342,9 @@ fn parseTypeOperator(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
 
     const inner = try parsePostfixType(parser) orelse return null;
-    return try parser.finish(start, .{
-        .ts_type_operator = .{ .operator = operator, .type_annotation = inner },
+    return try parser.finish(start, .ts_type_operator, .{
+        .operator = operator,
+        .type_annotation = inner,
     });
 }
 
@@ -350,11 +355,10 @@ fn parseInferType(parser: *Parser) Error!?ast.NodeIndex {
 
     const type_parameter = try parser.finish(
         parser.tree.span(name).start,
-        .{ .ts_type_parameter = .{ .name = name, .constraint = constraint } },
+        .ts_type_parameter,
+        .{ .name = name, .constraint = constraint },
     );
-    return try parser.finish(start, .{
-        .ts_infer_type = .{ .type_parameter = type_parameter },
-    });
+    return try parser.finish(start, .ts_infer_type, .{ .type_parameter = type_parameter });
 }
 
 // rewinds when the `extends` belongs to an enclosing conditional
@@ -444,21 +448,21 @@ fn parseFunctionOrConstructorType(parser: *Parser) Error!?ast.NodeIndex {
         "Write a function type as '(params) => ReturnType'",
     )) return null;
     const returned = try parseTypeOrTypePredicate(parser) orelse return null;
-    const return_type = try parser.finish(arrow_start, .{
-        .ts_type_annotation = .{ .type_annotation = returned },
+    const return_type = try parser.finish(arrow_start, .ts_type_annotation, .{
+        .type_annotation = returned,
     });
 
-    if (is_constructor) return try parser.finish(start, .{ .ts_constructor_type = .{
+    if (is_constructor) return try parser.finish(start, .ts_constructor_type, .{
         .type_parameters = type_parameters,
         .params = params,
         .return_type = return_type,
         .abstract = is_abstract,
-    } });
-    return try parser.finish(start, .{ .ts_function_type = .{
+    });
+    return try parser.finish(start, .ts_function_type, .{
         .type_parameters = type_parameters,
         .params = params,
         .return_type = return_type,
-    } });
+    });
 }
 
 fn parseParenthesizedType(parser: *Parser) Error!?ast.NodeIndex {
@@ -469,7 +473,7 @@ fn parseParenthesizedType(parser: *Parser) Error!?ast.NodeIndex {
         "Expected ')' to close the parenthesized type",
         "Check that every '(' in the type has a matching ')'",
     )) return null;
-    return try parser.finish(start, .{ .ts_parenthesized_type = .{ .type_annotation = inner } });
+    return try parser.finish(start, .ts_parenthesized_type, .{ .type_annotation = inner });
 }
 
 fn parseTupleType(parser: *Parser) Error!?ast.NodeIndex {
@@ -485,10 +489,10 @@ fn parseTupleType(parser: *Parser) Error!?ast.NodeIndex {
 
     const element_types = try elements.finish();
     try checkTupleElementOrder(parser, element_types);
-    return try parser.finish(start, .{ .ts_tuple_type = .{ .element_types = element_types } });
+    return try parser.finish(start, .ts_tuple_type, .{ .element_types = element_types });
 }
 
-fn checkTupleElementOrder(parser: *Parser, element_types: ast.IndexRange) Error!void {
+fn checkTupleElementOrder(parser: *Parser, element_types: ast.NodeList) Error!void {
     var seen_optional = false;
     for (parser.tree.extra(element_types)) |element| {
         const optional = switch (parser.tree.data(element)) {
@@ -513,7 +517,7 @@ fn parseTupleElement(parser: *Parser) Error!?ast.NodeIndex {
 
     const start = try parser.take(.spread) orelse return null;
     const inner = try parseTupleElementBody(parser) orelse return null;
-    return try parser.finish(start, .{ .ts_rest_type = .{ .type_annotation = inner } });
+    return try parser.finish(start, .ts_rest_type, .{ .type_annotation = inner });
 }
 
 // a postfix jsdoc `?` in a tuple slot is an optional element
@@ -523,7 +527,8 @@ fn parseTupleElementBody(parser: *Parser) Error!?ast.NodeIndex {
     const ty = try parseType(parser) orelse return null;
     switch (parser.tree.data(ty)) {
         .ts_jsdoc_nullable_type => |nullable| if (nullable.postfix) return try parser.tree.addNode(
-            .{ .ts_optional_type = .{ .type_annotation = nullable.type_annotation } },
+            .ts_optional_type,
+            .{ .type_annotation = nullable.type_annotation },
             parser.tree.span(ty),
         ),
         else => {},
@@ -549,11 +554,11 @@ fn parseNamedTupleMember(parser: *Parser) Error!?ast.NodeIndex {
     }
 
     const element_type = try parseType(parser) orelse return null;
-    return try parser.finish(start, .{ .ts_named_tuple_member = .{
+    return try parser.finish(start, .ts_named_tuple_member, .{
         .label = label,
         .element_type = element_type,
         .optional = optional,
-    } });
+    });
 }
 
 fn parseTypeReference(parser: *Parser) Error!?ast.NodeIndex {
@@ -562,7 +567,8 @@ fn parseTypeReference(parser: *Parser) Error!?ast.NodeIndex {
     const type_arguments = try parseTypeArgumentsAfterEntityName(parser);
     return try parser.finish(
         parser.tree.span(type_name).start,
-        .{ .ts_type_reference = .{ .type_name = type_name, .type_arguments = type_arguments } },
+        .ts_type_reference,
+        .{ .type_name = type_name, .type_arguments = type_arguments },
     );
 }
 
@@ -574,13 +580,14 @@ fn parseTypeQuery(parser: *Parser) Error!?ast.NodeIndex {
         parseEntityName(parser, .private)) orelse return null;
 
     // an import type parses its own `<>`
-    const type_arguments = if (parser.tree.data(expr_name) == .ts_import_type)
+    const type_arguments = if (parser.tree.tag(expr_name) == .ts_import_type)
         .null
     else
         try parseTypeArgumentsAfterEntityName(parser);
 
-    return try parser.finish(start, .{
-        .ts_type_query = .{ .expr_name = expr_name, .type_arguments = type_arguments },
+    return try parser.finish(start, .ts_type_query, .{
+        .expr_name = expr_name,
+        .type_arguments = type_arguments,
     });
 }
 
@@ -609,12 +616,12 @@ fn parseImportType(parser: *Parser) Error!?ast.NodeIndex {
         const head = try parseQualifiedSegment(parser, .public) orelse return null;
         qualifier = try extendQualifiedName(parser, head, .public) orelse return null;
     }
-    return try parser.finish(start, .{ .ts_import_type = .{
+    return try parser.finish(start, .ts_import_type, .{
         .source = source,
         .options = options,
         .qualifier = qualifier,
         .type_arguments = try parseTypeArguments(parser),
-    } });
+    });
 }
 
 fn parseEntityName(parser: *Parser, comptime names: SegmentNames) Error!?ast.NodeIndex {
@@ -624,10 +631,12 @@ fn parseEntityName(parser: *Parser, comptime names: SegmentNames) Error!?ast.Nod
         .{ .help = "Start the type name with an identifier" },
     );
 
-    const head = try parser.tree.addNode(if (token.tag == .this)
-        .{ .this_expression = .{} }
+    const head = if (token.tag == .this)
+        try parser.tree.addNode(.this_expression, .{}, token.span)
     else
-        .{ .identifier_reference = .{ .name = try parser.identifierName(token) } }, token.span);
+        try parser.tree.addNode(.identifier_reference, .{
+            .name = try parser.identifierName(token),
+        }, token.span);
     try parser.advanceWithoutEscapeCheck() orelse return null;
 
     if (!parser.at(.dot)) return head;
@@ -658,8 +667,9 @@ pub fn extendQualifiedName(
     var name = head;
     while (try parser.eat(.dot) orelse return null) {
         const right = try parseQualifiedSegment(parser, names) orelse return null;
-        name = try parser.finish(parser.tree.span(name).start, .{
-            .ts_qualified_name = .{ .left = name, .right = right },
+        name = try parser.finish(parser.tree.span(name).start, .ts_qualified_name, .{
+            .left = name,
+            .right = right,
         });
     }
     return name;
@@ -739,10 +749,14 @@ fn parseAngleList(
     }
 
     const params = try list.finish();
-    return try parser.finish(open.span.start, switch (kind) {
-        .argument => .{ .ts_type_parameter_instantiation = .{ .params = params } },
-        .parameter => .{ .ts_type_parameter_declaration = .{ .params = params } },
-    });
+    return try switch (kind) {
+        .argument => parser.finish(open.span.start, .ts_type_parameter_instantiation, .{
+            .params = params,
+        }),
+        .parameter => parser.finish(open.span.start, .ts_type_parameter_declaration, .{
+            .params = params,
+        }),
+    };
 }
 
 pub inline fn isAngleOpen(tag: TokenTag) bool {
@@ -800,23 +814,23 @@ fn parseTypeParameter(parser: *Parser) Error!?ast.NodeIndex {
     else
         .null;
 
-    return try parser.finish(start, .{ .ts_type_parameter = .{
+    return try parser.finish(start, .ts_type_parameter, .{
         .name = name,
         .constraint = constraint,
         .default = default,
         .@"const" = seen[0],
         .in = seen[1],
         .out = seen[2],
-    } });
+    });
 }
 
 fn parseTypeLiteral(parser: *Parser) Error!?ast.NodeIndex {
     const start = parser.current_token.span.start;
     const members = try parseObjectTypeMembers(parser) orelse return null;
-    return try parser.finish(start, .{ .ts_type_literal = .{ .members = members } });
+    return try parser.finish(start, .ts_type_literal, .{ .members = members });
 }
 
-pub fn parseObjectTypeMembers(parser: *Parser) Error!?ast.IndexRange {
+pub fn parseObjectTypeMembers(parser: *Parser) Error!?ast.NodeList {
     _ = try parser.take(.left_brace) orelse return null;
 
     const members = parser.list();
@@ -899,14 +913,14 @@ fn parseMappedType(parser: *Parser) Error!?ast.NodeIndex {
         "Expected '}' to close the mapped type",
         "Check that every '{' in the mapped type has a matching '}'",
     )) return null;
-    return try parser.finish(start, .{ .ts_mapped_type = .{
+    return try parser.finish(start, .ts_mapped_type, .{
         .key = key,
         .constraint = constraint,
         .name_type = name_type,
         .type_annotation = type_annotation,
         .optional = optional,
         .readonly = readonly,
-    } });
+    });
 }
 
 fn parseMappedModifier(
@@ -995,18 +1009,14 @@ fn parseCallOrConstructSignature(
         return null;
     const return_type = try parseReturnTypeAnnotation(parser) orelse return null;
 
-    const tag = if (is_construct)
-        "ts_construct_signature_declaration"
+    return try parser.finish(start, if (is_construct)
+        .ts_construct_signature_declaration
     else
-        "ts_call_signature_declaration";
-    return try parser.finish(
-        start,
-        @unionInit(ast.NodeData, tag, .{
-            .type_parameters = type_parameters,
-            .params = params,
-            .return_type = return_type,
-        }),
-    );
+        .ts_call_signature_declaration, .{
+        .type_parameters = type_parameters,
+        .params = params,
+        .return_type = return_type,
+    });
 }
 
 pub const IndexSignatureModifiers = struct {
@@ -1047,12 +1057,12 @@ pub fn parseIndexSignature(
     );
 
     const type_annotation = try parseTypeAnnotation(parser) orelse return null;
-    return try parser.finish(start, .{ .ts_index_signature = .{
+    return try parser.finish(start, .ts_index_signature, .{
         .parameters = parameters,
         .type_annotation = type_annotation,
         .readonly = modifiers.readonly,
         .static = modifiers.static,
-    } });
+    });
 }
 
 fn parsePropertyOrMethodSignature(
@@ -1090,27 +1100,25 @@ fn parsePropertyOrMethodSignature(
             .{ .help = "Remove the return type annotation" },
         );
 
-        return try parser.finish(start, .{
-            .ts_method_signature = .{
-                .key = key,
-                .type_parameters = type_parameters,
-                .params = params,
-                .return_type = return_type,
-                .kind = kind,
-                .computed = computed,
-                .optional = is_optional,
-            },
+        return try parser.finish(start, .ts_method_signature, .{
+            .key = key,
+            .type_parameters = type_parameters,
+            .params = params,
+            .return_type = return_type,
+            .kind = kind,
+            .computed = computed,
+            .optional = is_optional,
         });
     }
 
     const type_annotation = try parseTypeAnnotation(parser) orelse return null;
-    return try parser.finish(start, .{ .ts_property_signature = .{
+    return try parser.finish(start, .ts_property_signature, .{
         .key = key,
         .type_annotation = type_annotation,
         .computed = computed,
         .optional = is_optional,
         .readonly = is_readonly,
-    } });
+    });
 }
 
 pub inline fn parseTypeAnnotation(parser: *Parser) Error!?ast.NodeIndex {
@@ -1137,9 +1145,7 @@ inline fn isAnnotated(parser: *const Parser) bool {
 fn parseAnnotation(parser: *Parser, comptime parseInner: anytype) Error!?ast.NodeIndex {
     const start = try parser.take(.colon) orelse return null;
     const inner = try parseInner(parser) orelse return null;
-    return try parser.finish(start, .{
-        .ts_type_annotation = .{ .type_annotation = inner },
-    });
+    return try parser.finish(start, .ts_type_annotation, .{ .type_annotation = inner });
 }
 
 // only bare `id is T` needs lookahead, `this is T` and `asserts` go through parseType
@@ -1163,7 +1169,7 @@ fn isIdentifierPredicateStart(parser: *Parser) bool {
 }
 
 fn parseThisTypeOrPredicate(parser: *Parser) Error!?ast.NodeIndex {
-    const this_type = try parser.leaf(.{ .ts_this_type = .{} }) orelse return null;
+    const this_type = try parser.leaf(.ts_this_type, .{}) orelse return null;
 
     const next = parser.current_token;
     if (next.tag != .is or next.isEscaped() or next.hasLineTerminatorBefore()) return this_type;
@@ -1173,7 +1179,7 @@ fn parseThisTypeOrPredicate(parser: *Parser) Error!?ast.NodeIndex {
 fn parseAssertsTypePredicate(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.asserts) orelse return null;
     const parameter_name = try (if (parser.at(.this))
-        parser.leaf(.{ .ts_this_type = .{} })
+        parser.leaf(.ts_this_type, .{})
     else
         literals.parseIdentifierName(parser)) orelse return null;
     return finishTypePredicate(parser, parameter_name, start);
@@ -1189,17 +1195,18 @@ fn finishTypePredicate(
         try parser.advance() orelse return null;
         const inner = try parseType(parser) orelse return null;
         type_annotation = try parser.tree.addNode(
-            .{ .ts_type_annotation = .{ .type_annotation = inner } },
+            .ts_type_annotation,
+            .{ .type_annotation = inner },
             parser.tree.span(unparenthesized(parser, inner)),
         );
     }
 
     const start = asserts_start orelse parser.tree.span(parameter_name).start;
-    return try parser.finish(start, .{ .ts_type_predicate = .{
+    return try parser.finish(start, .ts_type_predicate, .{
         .parameter_name = parameter_name,
         .type_annotation = type_annotation,
         .asserts = asserts_start != null,
-    } });
+    });
 }
 
 // spans its type as the paren strip leaves it
@@ -1213,10 +1220,10 @@ fn unparenthesized(parser: *Parser, node: ast.NodeIndex) ast.NodeIndex {
 }
 
 fn annotatePattern(parser: *Parser, pattern: ast.NodeIndex) Error!?ast.NodeIndex {
-    std.debug.assert(@backingInt(pattern) + 1 == parser.tree.nodes.len);
+    std.debug.assert(@backingInt(pattern) + 1 == parser.tree.nodes.items.len);
 
-    var data = parser.tree.data(pattern);
-    var span = parser.tree.span(pattern);
+    const data = parser.tree.data(pattern);
+    const span = parser.tree.span(pattern);
     parser.tree.nodes.shrinkRetainingCapacity(@backingInt(pattern));
 
     const annotation = try parseAnnotation(parser, parseTypeInline) orelse return null;
@@ -1225,35 +1232,38 @@ fn annotatePattern(parser: *Parser, pattern: ast.NodeIndex) Error!?ast.NodeIndex
         .object_pattern,
         .array_pattern,
         .assignment_pattern,
-        => |*v| {
-            v.type_annotation = annotation;
-            span.end = @max(span.end, parser.tree.span(annotation).end);
+        => |fields, tag| {
+            var annotated = fields;
+            annotated.type_annotation = annotation;
+            const end = @max(span.end, parser.tree.span(annotation).end);
+            return try parser.tree.addNode(tag, annotated, .{ .start = span.start, .end = end });
         },
-        else => {},
+        inline else => |fields, tag| return try parser.tree.addNode(tag, fields, span),
     }
-    return try parser.tree.addNode(data, span);
 }
 
 // only a rest element grows to cover its decorators, matching TS-ESTree ranges
 pub fn applyDecoratorsToPattern(
     parser: *Parser,
     pattern: ast.NodeIndex,
-    decorators: ast.IndexRange,
-) void {
-    if (decorators.len == 0) return;
-    var data = parser.tree.data(pattern);
-    switch (data) {
+    decorators: ast.NodeList,
+) Error!void {
+    if (decorators == .empty) return;
+    switch (parser.tree.tag(pattern)) {
         inline .binding_identifier,
         .object_pattern,
         .array_pattern,
         .assignment_pattern,
         .binding_rest_element,
-        => |*v| v.decorators = decorators,
+        => |tag| {
+            var fields = parser.tree.get(tag, pattern);
+            fields.decorators = decorators;
+            try parser.tree.setData(pattern, tag, fields);
+        },
         else => return,
     }
-    parser.tree.setData(pattern, data);
 
-    if (data == .binding_rest_element) {
+    if (parser.tree.tag(pattern) == .binding_rest_element) {
         const start = parser.tree.span(parser.tree.extra(decorators)[0]).start;
         const span = parser.tree.span(pattern);
         if (start < span.start) parser.tree.setSpan(pattern, .{ .start = start, .end = span.end });
@@ -1281,17 +1291,19 @@ pub fn checkDefiniteAssignment(
     }
 }
 
-pub fn markPatternOptional(parser: *Parser, pattern: ast.NodeIndex, end: u32) void {
-    var data = parser.tree.data(pattern);
-    switch (data) {
+pub fn markPatternOptional(parser: *Parser, pattern: ast.NodeIndex, end: u32) Error!void {
+    switch (parser.tree.tag(pattern)) {
         inline .binding_identifier,
         .object_pattern,
         .array_pattern,
         .assignment_pattern,
-        => |*v| v.optional = true,
+        => |tag| {
+            var fields = parser.tree.get(tag, pattern);
+            fields.optional = true;
+            try parser.tree.setData(pattern, tag, fields);
+        },
         else => return,
     }
-    parser.tree.setData(pattern, data);
     const span = parser.tree.span(pattern);
     if (end > span.end) parser.tree.setSpan(pattern, .{ .start = span.start, .end = end });
 }

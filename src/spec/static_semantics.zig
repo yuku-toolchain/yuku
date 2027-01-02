@@ -55,8 +55,9 @@ pub fn stringLiteralLike(tree: *const ast.Tree, node: ast.NodeIndex) ?ast.String
     switch (tree.data(node)) {
         .string_literal => |literal| return literal.value,
         .template_literal => |template| {
-            if (template.expressions.len > 0 or template.quasis.len != 1) return null;
-            const quasi = tree.data(tree.extra(template.quasis)[0]).template_element;
+            const quasis = tree.extra(template.quasis);
+            if (quasis.len != 1) return null;
+            const quasi = tree.get(.template_element, quasis[0]);
             if (quasi.is_cooked_undefined) return null;
             return quasi.cooked;
         },
@@ -83,7 +84,7 @@ pub fn isAnnexBForInHead(
     is_for_in: bool,
 ) bool {
     return is_for_in and kind == .@"var" and !tree.isTs() and !tree.isModule() and
-        tree.data(declarator_id) == .binding_identifier;
+        tree.tag(declarator_id) == .binding_identifier;
 }
 
 /// https://tc39.es/ecma262/#sec-static-semantics-issimpleparameterlist

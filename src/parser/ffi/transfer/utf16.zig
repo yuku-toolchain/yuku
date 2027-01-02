@@ -1,4 +1,5 @@
 const std = @import("std");
+const ast = @import("parser").ast;
 
 pub const Offsets = struct {
     ascii_len: u32,
@@ -34,6 +35,13 @@ pub const Offsets = struct {
         var units: u32 = block_first * block_size;
         var carry: u64 = 0;
         for (bases, starts, block_first..) |*base, *start, block| {
+            const rest = text[block * block_size ..];
+            if (carry == 0 and rest.len >= block_size and isAsciiBlock(rest[0..block_size].*)) {
+                start.* = ~@as(u64, 0);
+                base.* = units;
+                units += block_size;
+                continue;
+            }
             const masks = blockMasks(text, block * block_size);
             start.* = (masks.starts | (masks.four_byte_leads << 1) | carry) & masks.in_text;
             carry = masks.four_byte_leads >> (block_size - 1);
@@ -68,7 +76,42 @@ pub const Offsets = struct {
         return units;
     }
 
+    pub inline fn span(offsets: *const Offsets, bytes: ast.Span) ast.Span {
+        return .{ .start = offsets.at(bytes.start), .end = offsets.at(bytes.end) };
+    }
+
+    pub const Run = struct { start: u32, end: u32, shift: u32 };
+
+    pub fn runAt(offsets: *const Offsets, offset: u32) Run {
+        if (offset <= offsets.ascii_len) return .{ .start = 0, .end = offsets.ascii_len, .shift = 0 };
+        const block = @divFloor(offset, block_size) - offsets.block_first;
+        const shift = offsets.shiftOf(block);
+        var end = block;
+        var step: u32 = 1;
+        while (end + step < offsets.bases.len and offsets.shiftOf(end + step) == shift) {
+            end += step;
+            step *= 2;
+        }
+        return .{
+            .start = (offsets.block_first + block) * block_size,
+            .end = (offsets.block_first + end) * block_size,
+            .shift = shift,
+        };
+    }
+
+    inline fn shiftOf(offsets: *const Offsets, block: u32) u32 {
+        return (offsets.block_first + block) * block_size - offsets.bases[block];
+    }
+
+    pub inline fn isAscii(offsets: *const Offsets) bool {
+        return offsets.ascii_len == offsets.bytes_len;
+    }
+
     const block_size = 64;
+
+    inline fn isAsciiBlock(block: @Vector(block_size, u8)) bool {
+        return @reduce(.Or, block) < 0x80;
+    }
 
     const Masks = struct { starts: u64, four_byte_leads: u64, in_text: u64 };
 
@@ -152,17 +195,16 @@ pub fn encodeUtf8(
     var source_index: usize = 0;
     var target_index: usize = 0;
     while (source_index < units.len) {
-        if (units.len - source_index >= 16) {
-            const chunk: @Vector(16, u16) = units[source_index..][0..16].*;
-            if (@reduce(.Or, chunk & @as(@Vector(16, u16), @splat(0xFF80))) == 0) {
-                const bytes: @Vector(16, u8) = @truncate(chunk);
-                target[target_index..][0..16].* = bytes;
-                source_index += 16;
-                target_index += 16;
+        if (units.len - source_index >= 64) {
+            const chunk: @Vector(64, u16) = units[source_index..][0..64].*;
+            if (@reduce(.Max, chunk) < 0x80) {
+                target[target_index..][0..64].* = @as(@Vector(64, u8), @truncate(chunk));
+                source_index += 64;
+                target_index += 64;
                 continue;
             }
         }
-        const end = @min(source_index + 16, units.len);
+        const end = @min(source_index + 64, units.len);
         while (source_index < end) {
             const unit = units[source_index];
             const next: u16 = if (source_index + 1 < units.len) units[source_index + 1] else 0;

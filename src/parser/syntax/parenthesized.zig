@@ -28,7 +28,7 @@ pub fn coverToParenthesizedExpression(
             " function" },
     );
     for (elements) |element| {
-        if (parser.tree.data(element) == .spread_element) return parser.fail(
+        if (parser.tree.tag(element) == .spread_element) return parser.fail(
             parser.tree.span(element),
             "A rest parameter is only allowed in arrow function parameters",
             .{ .help = "Add '=>' after ')' to make this an arrow function" },
@@ -36,14 +36,16 @@ pub fn coverToParenthesizedExpression(
     }
 
     const expression = if (elements.len == 1) elements[0] else try parser.tree.addNode(
-        .{ .sequence_expression = .{ .expressions = cover.elements } },
+        .sequence_expression,
+        .{ .expressions = cover.elements },
         .{
             .start = parser.tree.span(elements[0]).start,
             .end = parser.tree.span(elements[elements.len - 1]).end,
         },
     );
     return try parser.tree.addNode(
-        .{ .parenthesized_expression = .{ .expression = expression } },
+        .parenthesized_expression,
+        .{ .expression = expression },
         span,
     );
 }
@@ -66,7 +68,7 @@ pub fn coverToArrowFunction(
             .{ .help = "Move the rest parameter to the end" },
         );
 
-        if (parser.tree.data(element) != .spread_element) {
+        if (parser.tree.tag(element) != .spread_element) {
             try items.append(try toFormalParameter(parser, element));
             continue;
         }
@@ -80,11 +82,11 @@ pub fn coverToArrowFunction(
         );
     }
 
-    const params = try parser.tree.addNode(.{ .formal_parameters = .{
+    const params = try parser.tree.addNode(.formal_parameters, .{
         .items = try items.finish(),
         .rest = rest,
         .kind = .arrow_formal_parameters,
-    } }, cover.span());
+    }, cover.span());
     return buildArrowFunction(parser, params, false, arrow_start, .null, .null, options);
 }
 
@@ -96,11 +98,11 @@ pub fn identifierToArrowFunction(
     options: ParseExpressionOptions,
 ) Error!?ast.NodeIndex {
     const param = try toFormalParameter(parser, id);
-    const params = try parser.tree.addNode(.{ .formal_parameters = .{
+    const params = try parser.tree.addNode(.formal_parameters, .{
         .items = try parser.tree.addExtra(&.{param}),
         .rest = .null,
         .kind = .arrow_formal_parameters,
-    } }, parser.tree.span(id));
+    }, parser.tree.span(id));
     return buildArrowFunction(parser, params, is_async, start, .null, .null, options);
 }
 
@@ -125,18 +127,18 @@ pub fn buildArrowFunction(
             return null;
     }
 
-    return try parser.finish(arrow_start, .{ .arrow_function_expression = .{
+    return try parser.finish(arrow_start, .arrow_function_expression, .{
         .expression = is_expression,
         .async = is_async,
         .params = params,
         .body = body,
         .type_parameters = type_parameters,
         .return_type = return_type,
-    } });
+    });
 }
 
 fn toFormalParameter(parser: *Parser, expr: ast.NodeIndex) Error!ast.NodeIndex {
     try grammar.expressionToPattern(parser, expr, .binding);
     const span = parser.tree.span(expr);
-    return parser.tree.addNode(.{ .formal_parameter = .{ .pattern = expr } }, span);
+    return parser.tree.addNode(.formal_parameter, .{ .pattern = expr }, span);
 }

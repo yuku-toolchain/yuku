@@ -64,8 +64,9 @@ pub noinline fn parseForStatement(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
 
     const declarators = try variables.parseDeclarators(parser, kind, .for_loop) orelse return null;
-    const decl = try parser.finish(decl_start, .{
-        .variable_declaration = .{ .declarators = declarators, .kind = kind },
+    const decl = try parser.finish(decl_start, .variable_declaration, .{
+        .declarators = declarators,
+        .kind = kind,
     });
 
     switch (parser.current_token.tag) {
@@ -103,7 +104,7 @@ fn parseForWithExpression(parser: *Parser, start: u32, is_for_await: bool) Error
     switch (parser.current_token.tag) {
         inline .in, .of => |tag| {
             const span = parser.tree.span(expr);
-            if (parser.tree.data(expr) == .assignment_expression) try parser.report(
+            if (parser.tree.tag(expr) == .assignment_expression) try parser.report(
                 span,
                 "The left-hand side of a 'for..." ++ @tagName(tag) ++
                     "' statement must be a variable or a property access",
@@ -118,7 +119,7 @@ fn parseForWithExpression(parser: *Parser, start: u32, is_for_await: bool) Error
                 );
                 // for ( [lookahead ∉ { async of }] LeftHandSideExpression of ... )
                 // raw source, escaped `async` must not match
-                if (!is_for_await and parser.tree.data(expr) == .identifier_reference and
+                if (!is_for_await and parser.tree.tag(expr) == .identifier_reference and
                     std.mem.eql(u8, parser.spanText(span), "async")) try parser.report(
                     span,
                     "The left-hand side of a 'for...of' statement may not be 'async'",
@@ -160,12 +161,12 @@ fn parseForStatementRest(
     if (!try parser.expect(.right_paren, "Expected ')' after the loop update", null)) return null;
 
     const body = try statements.parseSingleStatement(parser) orelse return null;
-    return try parser.finish(start, .{ .for_statement = .{
+    return try parser.finish(start, .for_statement, .{
         .init = init,
         .@"test" = test_expr,
         .update = update,
         .body = body,
-    } });
+    });
 }
 
 fn parseForInOfStatementRest(
@@ -190,25 +191,27 @@ fn parseForInOfStatementRest(
     )) return null;
 
     const body = try statements.parseSingleStatement(parser) orelse return null;
-    return try parser.finish(start, if (tag == .in)
-        .{ .for_in_statement = .{ .left = left, .right = right, .body = body } }
-    else
-        .{ .for_of_statement = .{
-            .left = left,
-            .right = right,
-            .body = body,
-            .await = is_for_await,
-        } });
+    if (tag == .in) return try parser.finish(start, .for_in_statement, .{
+        .left = left,
+        .right = right,
+        .body = body,
+    });
+    return try parser.finish(start, .for_of_statement, .{
+        .left = left,
+        .right = right,
+        .body = body,
+        .await = is_for_await,
+    });
 }
 
 fn validateForInOfDeclarators(
     parser: *Parser,
-    declarators: ast.IndexRange,
+    declarators: ast.NodeList,
     kind: ast.VariableKind,
     comptime tag: TokenTag,
 ) Error!void {
     for (parser.tree.extra(declarators)) |declarator| {
-        const data = parser.tree.data(declarator).variable_declarator;
+        const data = parser.tree.get(.variable_declarator, declarator);
         if (data.init == .null) continue;
         if (static_semantics.isAnnexBForInHead(&parser.tree, kind, data.id, tag == .in)) continue;
 
@@ -223,15 +226,15 @@ fn validateForInOfDeclarators(
 
 inline fn validateRegularForDeclarators(
     parser: *Parser,
-    declarators: ast.IndexRange,
+    declarators: ast.NodeList,
     kind: ast.VariableKind,
 ) Error!bool {
     for (parser.tree.extra(declarators)) |declarator| {
-        const data = parser.tree.data(declarator).variable_declarator;
+        const data = parser.tree.get(.variable_declarator, declarator);
         if (data.init != .null) continue;
 
         const message: []const u8, const help: []const u8 =
-            if (parser.tree.data(data.id) != .binding_identifier) .{
+            if (parser.tree.tag(data.id) != .binding_identifier) .{
                 "A destructuring declaration in a 'for' loop head must have an initializer",
                 "Add an initializer with the value to destructure",
             } else if (kind == .@"const") .{

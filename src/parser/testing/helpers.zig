@@ -34,7 +34,7 @@ pub const Analyzed = struct {
     pub fn symbolNamed(self: *const Analyzed, name: []const u8) !SymbolEntry {
         var found: ?SymbolEntry = null;
         for (self.sem.symbols, 0..) |symbol, i| {
-            if (std.mem.eql(u8, self.tree.string(symbol.name), name)) {
+            if (std.mem.eql(u8, self.sem.text(symbol.name), name)) {
                 if (found != null) return error.AmbiguousSymbolName;
                 found = .{ .id = @fromBackingInt(@intCast(i)), .symbol = symbol };
             }
@@ -45,7 +45,7 @@ pub const Analyzed = struct {
     pub fn symbolsNamed(self: *const Analyzed, name: []const u8, buf: []SymbolEntry) []SymbolEntry {
         var len: usize = 0;
         for (self.sem.symbols, 0..) |symbol, i| {
-            if (std.mem.eql(u8, self.tree.string(symbol.name), name)) {
+            if (std.mem.eql(u8, self.sem.text(symbol.name), name)) {
                 buf[len] = .{ .id = @fromBackingInt(@intCast(i)), .symbol = symbol };
                 len += 1;
             }
@@ -56,7 +56,7 @@ pub const Analyzed = struct {
     pub fn onlyReferenceNamed(self: *const Analyzed, name: []const u8) !ReferenceEntry {
         var found: ?ReferenceEntry = null;
         for (self.sem.references, 0..) |reference, i| {
-            if (std.mem.eql(u8, self.tree.string(reference.name), name)) {
+            if (std.mem.eql(u8, self.sem.text(reference.name), name)) {
                 if (found != null) return error.AmbiguousReferenceName;
                 found = .{ .id = @fromBackingInt(@intCast(i)), .reference = reference };
             }
@@ -94,7 +94,7 @@ pub fn analyzeAllowErrors(source: []const u8, opts: parser.Options) !Analyzed {
 
 fn findNamed(tree: *const ast.Tree, comptime tag: NodeTag, name: []const u8) ?ast.NodeIndex {
     var i: u32 = 0;
-    while (i < tree.nodes.len) : (i += 1) {
+    while (i < tree.nodes.items.len) : (i += 1) {
         const index: ast.NodeIndex = @fromBackingInt(i);
         const data = tree.data(index);
         if (std.meta.activeTag(data) != tag) continue;
@@ -106,7 +106,7 @@ fn findNamed(tree: *const ast.Tree, comptime tag: NodeTag, name: []const u8) ?as
 
 fn findFirst(tree: *const ast.Tree, tag: NodeTag) ?ast.NodeIndex {
     var i: u32 = 0;
-    while (i < tree.nodes.len) : (i += 1) {
+    while (i < tree.nodes.items.len) : (i += 1) {
         const index: ast.NodeIndex = @fromBackingInt(i);
         if (std.meta.activeTag(tree.data(index)) == tag) return index;
     }

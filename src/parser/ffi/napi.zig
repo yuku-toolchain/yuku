@@ -2,7 +2,10 @@ const std = @import("std");
 const builtin = @import("builtin");
 const entries = @import("entries.zig");
 const transfer = @import("transfer/root.zig");
-const dialect = @import("parser").dialect;
+const parser = @import("parser");
+
+const ast = parser.ast;
+const dialect = parser.dialect;
 
 const Allocator = std.mem.Allocator;
 const Arena = std.heap.ArenaAllocator;
@@ -40,7 +43,7 @@ const Api = struct {
         ?*usize,
     ) callconv(.c) Status,
     napi_get_value_uint32: *const fn (Env, Value, *u32) callconv(.c) Status,
-    napi_create_arraybuffer: *const fn (Env, usize, *?*anyopaque, *Value) callconv(.c) Status,
+    napi_create_buffer: *const fn (Env, usize, *?*anyopaque, *Value) callconv(.c) Status,
     napi_throw_error: *const fn (Env, ?[*:0]const u8, [*:0]const u8) callconv(.c) Status,
     napi_get_typedarray_info: *const fn (
         Env,
@@ -229,7 +232,7 @@ const Output = struct {
         std.debug.assert(size > 0);
         var data: ?*anyopaque = null;
         var value: Value = undefined;
-        try check(output.api.napi_create_arraybuffer(output.env, size, &data, &value));
+        try check(output.api.napi_create_buffer(output.env, size, &data, &value));
         const bytes_out: [*]u8 = @ptrCast(data orelse return error.OutOfMemory);
         output.value = value;
         return bytes_out[0..size];
@@ -243,28 +246,28 @@ fn uint32Of(api: *const Api, env: Env, value: Value) Error!u32 {
 }
 
 fn sourceOf(api: *const Api, gpa: Allocator, env: Env, value: Value) Error![]const u8 {
-    var units_len: usize = undefined;
-    try check(api.napi_get_value_string_utf16(env, value, null, 0, &units_len));
+    var len: usize = undefined;
+    try check(api.napi_get_value_string_utf16(env, value, null, 0, &len));
 
-    const units = try gpa.alloc(u16, units_len + 1);
-    var copied: usize = undefined;
-    try check(api.napi_get_value_string_utf16(env, value, units.ptr, units.len, &copied));
-    std.debug.assert(copied == units_len);
-
-    const target = try gpa.alloc(u8, units_len * 3);
-    return transfer.utf16.encodeUtf8(units[0..units_len], target, .replace);
+    const buffer = try gpa.alloc(u16, len + len / 2 + 2);
+    const units = buffer[buffer.len - len - 1 ..];
+    try check(api.napi_get_value_string_utf16(env, value, units.ptr, units.len, null));
+    const bytes = std.mem.sliceAsBytes(buffer);
+    const source = transfer.utf16.encodeUtf8(units[0..len], bytes[0 .. len * 3], .replace);
+    _ = gpa.resize(bytes, source.len);
+    return source;
 }
 
 fn encodedOf(api: *const Api, env: Env, arrays: *const [4]Value) Error!transfer.Encoded {
     return .{
-        .nodes = try itemsOf(transfer.PackedNode, api, env, arrays[0]),
+        .nodes = try itemsOf(ast.Node, api, env, arrays[0]),
         .extras = try itemsOf(u32, api, env, arrays[1]),
-        .comments = try itemsOf(transfer.PackedComment, api, env, arrays[2]),
-        .pool = try itemsOf(u16, api, env, arrays[3]),
+        .comments = try itemsOf(ast.Comment, api, env, arrays[2]),
+        .units = try itemsOf(u16, api, env, arrays[3]),
     };
 }
 
-fn itemsOf(comptime T: type, api: *const Api, env: Env, value: Value) Error![]const T {
+fn itemsOf(comptime T: type, api: *const Api, env: Env, value: Value) Error![]T {
     const uint16_array = 4;
     const int32_array = 5;
     var element_type: c_int = undefined;
@@ -279,6 +282,6 @@ fn itemsOf(comptime T: type, api: *const Api, env: Env, value: Value) Error![]co
     if (bytes % @sizeOf(T) != 0) return error.InvalidTree;
     if (bytes == 0) return &.{};
     if (!std.mem.isAligned(@intFromPtr(data), @alignOf(T))) return error.InvalidTree;
-    const items: [*]const T = @ptrCast(@alignCast(data orelse return error.InvalidTree));
+    const items: [*]T = @ptrCast(@alignCast(data orelse return error.InvalidTree));
     return items[0 .. bytes / @sizeOf(T)];
 }

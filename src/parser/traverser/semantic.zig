@@ -10,6 +10,7 @@ const NodePath = wk.NodePath;
 const ScopeId = sc.ScopeId;
 const ScopeTracker = sc.ScopeTracker;
 const Semantic = bi.Semantic;
+const SymbolId = bi.SymbolId;
 const SymbolTracker = bi.SymbolTracker;
 const Mode = bi.Mode;
 const Reference = bi.Reference;
@@ -22,31 +23,26 @@ pub const Ctx = struct {
     scope: ScopeTracker,
     symbols: SymbolTracker,
     type_position_depth: u32 = 0,
-    // empty in a `check` walk
-    node_scopes: []ScopeId,
-    node_parents: []ast.NodeIndex,
 
     pub fn init(tree: *ast.Tree, mode: Mode) Allocator.Error!Ctx {
-        const node_count = if (mode == .analyze) tree.nodes.len else 0;
-        const node_scopes = try tree.allocator().alloc(ScopeId, node_count);
-        @memset(node_scopes, .root);
-        const node_parents = try tree.allocator().alloc(ast.NodeIndex, node_count);
-        @memset(node_parents, .null);
         return .{
             .tree = tree,
             .mode = mode,
             .scope = try ScopeTracker.init(tree),
             .symbols = try SymbolTracker.init(tree, mode),
-            .node_scopes = node_scopes,
-            .node_parents = node_parents,
         };
     }
 
     /// The `Semantic` model of a finished `analyze` walk.
     pub fn finalize(self: *Ctx) Allocator.Error!Semantic {
         std.debug.assert(self.mode == .analyze);
-        std.debug.assert(self.path.depth() == 0);
-        return self.symbols.finalize(self.scope.toScopeTree(), self.node_scopes, self.node_parents);
+        return self.symbols.finalize(&self.scope);
+    }
+
+    /// The binding of `name` in `scope`, a hoisting `var` passing through included.
+    pub fn binding(self: *const Ctx, scope: ScopeId, name: []const u8) ?SymbolId {
+        const id = self.symbols.texts.find(name) orelse return null;
+        return self.symbols.binding(scope, id, self.scope.scopes.items);
     }
 
     /// Whether the walk is inside a TypeScript type-only subtree.
@@ -67,54 +63,53 @@ pub const Ctx = struct {
         self: *Ctx,
         comptime tag: ast.NodeTag,
         index: ast.NodeIndex,
-        data: ast.NodeData,
+        fields: ast.Fields(tag),
     ) Allocator.Error!void {
-        self.path.push(index);
         const parent = self.path.parent() orelse .null;
-        try self.scope.enter(tag, index, parent, data);
+        try self.scope.enter(tag, index, parent, fields);
 
         if (self.mode == .analyze) {
-            self.node_scopes[@backingInt(index)] = self.scope.current;
-            self.node_parents[@backingInt(index)] = parent;
+            self.symbols.node_scopes[@backingInt(index)] = self.scope.current;
+            self.symbols.node_parents[@backingInt(index)] = parent;
         }
-        if (data.isTypeContext()) self.type_position_depth += 1;
+        if (comptime ast.NodeData.isTypeContext(tag)) self.type_position_depth += 1;
 
         const path = self.path.items[0..self.path.len];
-        try self.symbols.setBindingContext(tag, data, path, &self.scope);
+        try self.symbols.setBindingContext(tag, fields, path, &self.scope);
     }
 
     pub inline fn post_enter(
         self: *Ctx,
         comptime tag: ast.NodeTag,
         index: ast.NodeIndex,
-        data: ast.NodeData,
+        fields: ast.Fields(tag),
     ) Allocator.Error!void {
-        try self.symbols.declareBindings(tag, index, data, &self.scope, self.inTypePosition());
+        try self.symbols.declareBindings(tag, index, fields, &self.scope, self.inTypePosition());
         if (self.mode != .analyze) return;
         var flags: Reference.Flags = .{};
         if (tag == .identifier_reference and self.placesReference()) {
             flags = refPosition(self.tree, &self.path, self.inTypePosition());
             flags.write = isWriteTarget(self.tree, &self.path);
         }
-        try self.symbols.addReferences(tag, index, data, &self.scope, flags);
+        try self.symbols.addReferences(tag, index, fields, &self.scope, flags);
     }
 
     inline fn placesReference(self: *const Ctx) bool {
         if (self.inTypePosition()) return true;
         const parent = self.path.parent() orelse return false;
-        return placing_parents.contains(self.tree.data(parent));
+        return placing_parents.contains(self.tree.tag(parent));
     }
 
-    pub inline fn exit(
-        self: *Ctx,
-        comptime tag: ast.NodeTag,
-        index: ast.NodeIndex,
-        data: ast.NodeData,
-    ) void {
+    pub inline fn exit(self: *Ctx, comptime tag: ast.NodeTag, index: ast.NodeIndex) void {
         self.symbols.exit(tag);
+        const closing = self.scope.current;
         self.scope.exit(tag, index);
-        if (data.isTypeContext()) self.type_position_depth -= 1;
-        self.path.pop();
+        if (comptime ScopeTracker.opens_scope.contains(tag)) {
+            if (self.mode == .analyze) {
+                self.symbols.close(self.scope.scopes.items, closing, self.scope.current);
+            }
+        }
+        if (comptime ast.NodeData.isTypeContext(tag)) self.type_position_depth -= 1;
     }
 };
 
@@ -179,7 +174,7 @@ fn refPosition(
             .export_specifier => |s| {
                 if (s.local != child) return .{};
                 const in_type_export = if (above.next()) |declaration|
-                    tree.data(declaration).export_named_declaration.export_kind == .type
+                    tree.get(.export_named_declaration, declaration).export_kind == .type
                 else
                     false;
                 return .{

@@ -220,12 +220,12 @@ fn checkSameDiagnostics(checked: []const ast.Diagnostic, analyzed: []const ast.D
 
 fn checkSpans(tree: *const ast.Tree, src: []const u8) void {
     var i: u32 = 0;
-    while (i < tree.nodes.len) : (i += 1) {
+    while (i < tree.nodes.items.len) : (i += 1) {
         const sp = tree.span(@fromBackingInt(i));
         if (sp.start > sp.end or sp.end > src.len) {
             std.debug.panic(
                 "node span out of bounds: node {d}/{d} is {d}..{d}, src.len {d}",
-                .{ i, tree.nodes.len, sp.start, sp.end, src.len },
+                .{ i, tree.nodes.items.len, sp.start, sp.end, src.len },
             );
         }
     }
@@ -345,7 +345,7 @@ fn sameTree(gpa: Allocator, a: *const ast.Tree, b: *const ast.Tree) Allocator.Er
     defer pending.deinit(gpa);
     try pending.append(gpa, .{ .a = a.root, .b = b.root });
     while (pending.pop()) |pair| {
-        std.debug.assert(pending.items.len < a.nodes.len);
+        std.debug.assert(pending.items.len < a.nodes.items.len);
         const x = a.data(pair.a);
         const y = b.data(pair.b);
         if (std.meta.activeTag(x) != std.meta.activeTag(y)) return false;
@@ -373,7 +373,7 @@ fn sameValue(
         if (x != .null) try pending.append(gpa, .{ .a = x, .b = y });
         return true;
     }
-    if (T == ast.IndexRange) {
+    if (T == ast.NodeList) {
         const xs = a.extra(x);
         const ys = b.extra(y);
         if (xs.len != ys.len) return false;

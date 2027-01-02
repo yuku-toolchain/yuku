@@ -53,8 +53,9 @@ pub fn parseTypeAssertion(parser: *Parser) Error!?ast.NodeIndex {
 
     const expression = try expressions.parseExpression(parser, Precedence.Unary, .{}) orelse
         return null;
-    return try parser.finish(start, .{
-        .ts_type_assertion = .{ .type_annotation = type_annotation, .expression = expression },
+    return try parser.finish(start, .ts_type_assertion, .{
+        .type_annotation = type_annotation,
+        .expression = expression,
     });
 }
 
@@ -65,18 +66,20 @@ pub fn parseAsOrSatisfiesExpression(parser: *Parser, left: ast.NodeIndex) Error!
 
     const annotation = try types.parseType(parser) orelse return null;
     const start = parser.tree.span(left).start;
-    if (keyword == .as) return try parser.finish(start, .{
-        .ts_as_expression = .{ .expression = left, .type_annotation = annotation },
+    if (keyword == .as) return try parser.finish(start, .ts_as_expression, .{
+        .expression = left,
+        .type_annotation = annotation,
     });
-    return try parser.finish(start, .{
-        .ts_satisfies_expression = .{ .expression = left, .type_annotation = annotation },
+    return try parser.finish(start, .ts_satisfies_expression, .{
+        .expression = left,
+        .type_annotation = annotation,
     });
 }
 
 pub fn parseNonNullExpression(parser: *Parser, left: ast.NodeIndex) Error!?ast.NodeIndex {
     _ = try parser.take(.logical_not) orelse return null;
-    return try parser.finish(parser.tree.span(left).start, .{
-        .ts_non_null_expression = .{ .expression = left },
+    return try parser.finish(parser.tree.span(left).start, .ts_non_null_expression, .{
+        .expression = left,
     });
 }
 
@@ -97,11 +100,9 @@ pub fn parseTypeArgumentedCallOrInstantiation(
         else => {},
     }
 
-    const node = try parser.finish(parser.tree.span(callee).start, .{
-        .ts_instantiation_expression = .{
-            .expression = callee,
-            .type_arguments = type_arguments,
-        },
+    const node = try parser.finish(parser.tree.span(callee).start, .ts_instantiation_expression, .{
+        .expression = callee,
+        .type_arguments = type_arguments,
     });
     if (parser.at(.dot)) try parser.report(
         parser.tree.span(node),
@@ -266,7 +267,7 @@ pub fn tryParseArrow(
     const cp = parser.checkpoint();
     if (try parseArrow(parser, is_async, arrow_start, options, true)) |arrow| {
         // the `:` after an annotated arrow may belong to an enclosing conditional
-        const return_type = parser.tree.data(arrow).arrow_function_expression.return_type;
+        const return_type = parser.tree.get(.arrow_function_expression, arrow).return_type;
         if (options.allow_arrow_return_type or
             return_type == .null or
             (parser.at(.colon) and parser.diagnostics.items.len == cp.diagnostics_len))

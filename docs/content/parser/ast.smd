@@ -10,7 +10,7 @@ A parse returns an `ast.Tree`, a flat tree whose nodes, child lists, and strings
 | Type         | Is                                                             |
 | ------------ | -------------------------------------------------------------- |
 | `NodeIndex`  | A node's position in `tree.nodes`, `.null` for an absent child |
-| `IndexRange` | A child list, a `start` and `len` in `tree.extras`             |
+| `NodeList`   | A child list in `tree.extras`, `.empty` for none               |
 | `String`     | Text, a zero-copy slice of the source or an entry in the pool  |
 | `Span`       | A source range in bytes, `start` and `end`                     |
 
@@ -19,8 +19,9 @@ A parse returns an `ast.Tree`, a flat tree whose nodes, child lists, and strings
 ```zig
 tree.root          // the program node
 tree.data(index)   // its payload, a NodeData union
+tree.tag(index)    // its kind alone
 tree.span(index)
-tree.extra(range)  // the nodes of a child list
+tree.extra(list)   // the nodes of a child list
 tree.string(text)  // the bytes of a String
 
 tree.source        // also lang and source_type
@@ -58,10 +59,10 @@ var tree = ast.Tree.init(allocator, ""); // or the source to edit
 defer tree.deinit();
 
 const name = try tree.addString("total"); // interned
-const id = try tree.addNode(.{ .identifier_reference = .{ .name = name } }, span);
+const id = try tree.addNode(.identifier_reference, .{ .name = name }, span);
 const list = try tree.addExtra(&.{id});   // a child list
 
-tree.setData(index, data);
+try tree.setData(index, .identifier_reference, .{ .name = name });
 tree.setSpan(index, span);
 tree.setName(index, name);                // any node a declaration or reference can be
 tree.sourceSlice(start, end);             // a String over the source, no copy

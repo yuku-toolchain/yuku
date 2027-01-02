@@ -34,11 +34,12 @@ semantic.parentOf(node)             // ?ast.NodeIndex
 semantic.ancestors(node)            // the node, then each parent up to the root
 
 semantic.symbol(id)                 // also reference(id) and scopes.get(id)
+semantic.text(symbol.name)          // the text of a symbol's or reference's name
 semantic.decls(symbol)              // each declaration's name node, in source order
-semantic.uses(symbol)               // each ReferenceId to it, in source order
+semantic.uses(symbol)               // an iterator over each ReferenceId to it, in source order
 
 semantic.bindings(scope)            // an iterator over the symbols a scope declares, in no order
-semantic.binding(scope, "x")        // ?SymbolId, declared there or a var hoisting through
+semantic.binding(scope, "x")        // ?SymbolId, declared there
 semantic.lookup(scope, "x", .value) // ?SymbolId, as the name resolves from the scope
 semantic.member(ns, "x", .value)    // ?SymbolId, ns.x of a namespace or enum, across merged bodies
 
@@ -51,13 +52,13 @@ The types are in `parser.semantic`. Ids are dense, with symbols ordered by first
 
 ```zig
 pub const Symbol = struct {
-    name: ast.String,
+    name: ast.TextId,
     flags: Flags,   // see Symbols
     scope: ScopeId, // where it lands, the hoist target for a var
 };
 
 pub const Reference = struct {
-    name: ast.String,
+    name: ast.TextId,
     scope: ScopeId,
     node: ast.NodeIndex, // an identifier_reference, jsx_identifier, or identifier_name
     symbol: SymbolId,    // .none for a global or undeclared name
@@ -79,19 +80,19 @@ pub const Scope = struct {
 ```zig
 const name = try tree.addString("renamed");
 for (semantic.decls(symbol)) |node| tree.setName(node, name);
-for (semantic.uses(symbol)) |id| tree.setName(semantic.reference(id).node, name);
+var uses = semantic.uses(symbol);
+while (uses.next()) |id| tree.setName(semantic.reference(id).node, name);
 ```
 
 An enum member is also read as `E.member`, a member access rather than a reference, so a rename of one is incomplete.
 
 ```zig
-for (semantic.symbols, 0..) |symbol, i| {
-    const id: parser.semantic.SymbolId = @fromBackingInt(@intCast(i));
-    if (semantic.uses(id).len == 0) std.debug.print("unused {s}\n", .{tree.string(symbol.name)});
+for (semantic.symbols) |symbol| {
+    if (symbol.first_use == .none) std.debug.print("unused {s}\n", .{semantic.text(symbol.name)});
 }
 
 for (semantic.references) |reference| {
-    if (reference.symbol == .none) std.debug.print("undeclared {s}\n", .{tree.string(reference.name)});
+    if (reference.symbol == .none) std.debug.print("undeclared {s}\n", .{semantic.text(reference.name)});
 }
 ```
 

@@ -14,7 +14,7 @@ const TreeHeader = extern struct {
     node_words: u32,
     extra_words: u32,
     comment_words: u32,
-    pool_units: u32,
+    text_units: u32,
     source_bytes: u32,
 };
 
@@ -38,12 +38,12 @@ export fn printSource(ptr: [*]const u8, len: usize, flags: u32, options: u32) us
     return call(entries.printSource, .{}, ptr[0..len], flags, .{options});
 }
 
-export fn printTree(block: [*]align(4) const u8, flags: u32, options: u32) usize {
+export fn printTree(block: [*]align(4) u8, flags: u32, options: u32) usize {
     const encoded, const input = treeOf(block) catch return 0;
     return call(entries.printTree, .{encoded}, input, flags, .{options});
 }
 
-export fn analyzeTree(block: [*]align(4) const u8, flags: u32) usize {
+export fn analyzeTree(block: [*]align(4) u8, flags: u32) usize {
     const encoded, _ = treeOf(block) catch return 0;
     return resultOf(entries.analyzeTree(gpa, encoded, flags, Prefixed{}));
 }
@@ -70,27 +70,27 @@ fn resultOf(out: transfer.Error![]u8) usize {
     return @intFromPtr((out catch return 0).ptr) - 4;
 }
 
-fn treeOf(block: [*]align(4) const u8) error{InvalidTree}!struct { transfer.Encoded, []const u8 } {
+fn treeOf(block: [*]align(4) u8) error{InvalidTree}!struct { transfer.Encoded, []const u8 } {
     const header: *const TreeHeader = @ptrCast(block);
     var at: usize = @sizeOf(TreeHeader);
     const encoded: transfer.Encoded = .{
-        .nodes = try sectionAt(transfer.PackedNode, block, &at, header.node_words * 4),
+        .nodes = try sectionAt(parser.ast.Node, block, &at, header.node_words * 4),
         .extras = try sectionAt(u32, block, &at, header.extra_words * 4),
-        .comments = try sectionAt(transfer.PackedComment, block, &at, header.comment_words * 4),
-        .pool = try sectionAt(u16, block, &at, header.pool_units * 2),
+        .comments = try sectionAt(parser.ast.Comment, block, &at, header.comment_words * 4),
+        .units = try sectionAt(u16, block, &at, header.text_units * 2),
     };
     return .{ encoded, block[at..][0..header.source_bytes] };
 }
 
 fn sectionAt(
     comptime T: type,
-    block: [*]align(4) const u8,
+    block: [*]align(4) u8,
     at: *usize,
     bytes: usize,
-) error{InvalidTree}![]const T {
+) error{InvalidTree}![]T {
     std.debug.assert(at.* % 4 == 0);
     if (bytes % @sizeOf(T) != 0) return error.InvalidTree;
-    const items: [*]const T = @ptrCast(@alignCast(block + at.*));
+    const items: [*]T = @ptrCast(@alignCast(block + at.*));
     at.* = std.mem.alignForward(usize, at.* + bytes, 4);
     return items[0 .. bytes / @sizeOf(T)];
 }
