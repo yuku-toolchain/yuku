@@ -219,8 +219,7 @@ noinline fn parseAwaitUsingOrExpression(parser: *Parser) Error!?ast.NodeIndex {
 }
 
 noinline fn parseAsyncFunctionOrExpression(parser: *Parser) Error!?ast.NodeIndex {
-    const next = parser.peekAhead();
-    if (next.tag != .function or next.hasLineTerminatorBefore()) {
+    if (!functions.isAsyncFunctionNext(parser)) {
         return parseExpressionOrLabeledStatementOrDirective(parser);
     }
     const start = try parser.take(.async) orelse return null;
