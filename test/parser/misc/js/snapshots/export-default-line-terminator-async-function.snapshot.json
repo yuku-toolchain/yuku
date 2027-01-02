@@ -1,0 +1,64 @@
+{
+  "program": {
+    "type": "Program",
+    "start": 0,
+    "end": 53,
+    "sourceType": "module",
+    "hashbang": null,
+    "body": [
+      {
+        "type": "ExportDefaultDeclaration",
+        "start": 0,
+        "end": 47,
+        "declaration": {
+          "type": "FunctionDeclaration",
+          "start": 26,
+          "end": 47,
+          "id": {
+            "type": "Identifier",
+            "start": 41,
+            "end": 42,
+            "name": "f"
+          },
+          "generator": false,
+          "async": true,
+          "params": [],
+          "body": {
+            "type": "BlockStatement",
+            "start": 45,
+            "end": 47,
+            "body": []
+          },
+          "expression": false
+        }
+      },
+      {
+        "type": "ExpressionStatement",
+        "start": 48,
+        "end": 52,
+        "expression": {
+          "type": "CallExpression",
+          "start": 48,
+          "end": 51,
+          "callee": {
+            "type": "Identifier",
+            "start": 48,
+            "end": 49,
+            "name": "f"
+          },
+          "arguments": [],
+          "optional": false
+        }
+      }
+    ]
+  },
+  "comments": [
+    {
+      "type": "Line",
+      "value": " comment",
+      "start": 15,
+      "end": 25
+    }
+  ],
+  "diagnostics": []
+}

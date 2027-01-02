@@ -99,6 +99,13 @@ pub fn parseFunction(
     } });
 }
 
+/// `async [no LineTerminator here] function`
+pub inline fn isAsyncFunctionNext(parser: *Parser) bool {
+    std.debug.assert(parser.at(.async));
+    const next = parser.peekAhead();
+    return next.tag == .function and !next.hasLineTerminatorBefore();
+}
+
 pub const BodyPresence = enum { required, optional };
 
 // `.null` when an optional body is absent

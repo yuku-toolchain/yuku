@@ -324,16 +324,13 @@ fn parseExportDefaultDeclaration(parser: *Parser, start: u32) Error!?ast.NodeInd
             break :blk functions.parseFunction(parser, .{ .is_default_export = true }, null);
         }
 
-        if (tag == .async and !parser.current_token.hasLineTerminatorBefore()) {
-            const next = parser.peekAhead();
-            if (next.tag == .function and !next.hasLineTerminatorBefore()) {
-                try parser.advance() orelse return null;
-                break :blk functions.parseFunction(
-                    parser,
-                    .{ .is_default_export = true, .is_async = true },
-                    declaration_start,
-                );
-            }
+        if (tag == .async and functions.isAsyncFunctionNext(parser)) {
+            try parser.advance() orelse return null;
+            break :blk functions.parseFunction(
+                parser,
+                .{ .is_default_export = true, .is_async = true },
+                declaration_start,
+            );
         }
 
         const options: class.ParseClassOptions = .{ .is_default_export = true };
@@ -459,6 +456,11 @@ fn parseExportWithDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex 
         .@"var", .@"const", .let => variables.parseVariableDeclaration(parser, .{}, null),
         .function => functions.parseFunction(parser, .{}, null),
         .async => blk: {
+            if (!functions.isAsyncFunctionNext(parser)) {
+                return parser.failExpected(missing_declaration, .{
+                    .help = "Write 'async function' on one line",
+                });
+            }
             const async_start = try parser.take(.async) orelse return null;
             break :blk functions.parseFunction(parser, .{ .is_async = true }, async_start);
         },
