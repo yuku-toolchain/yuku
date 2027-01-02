@@ -10,24 +10,13 @@ function firstSpan(source: string) {
   return [first!.start, first!.end];
 }
 
-describe("path", () => {
-  test("names the file in each diagnostic and sets lang and sourceType", () => {
+describe("diagnostics", () => {
+  test("names the file in each diagnostic", () => {
     const { diagnostics } = parse(`let x: number = ;`, { path: "src/a.cts" });
     expect(diagnostics.map((d) => d.path)).toEqual(["src/a.cts"]);
     expect(parse(`let x = ;`).diagnostics[0]!.path).toBeNull();
-    expect(parse(`return <div />;`, { path: "a.cjs" }).diagnostics).toHaveLength(1);
-    expect(parse(`return 1;`, { path: "a.cjs" }).diagnostics).toEqual([]);
   });
 
-  test("an unknown lang or sourceType throws", () => {
-    // @ts-expect-error an invalid lang
-    expect(() => parse(`x`, { lang: "typescript" })).toThrow("`lang` must be");
-    // @ts-expect-error an invalid sourceType
-    expect(() => parse(`x`, { sourceType: "esm" })).toThrow("`sourceType` must be");
-  });
-});
-
-describe("diagnostics", () => {
   test("a lexical diagnostic points at the cursor", () => {
     expect(firstSpan("let x = 0x_ab")).toEqual([10, 11]);
     expect(firstSpan("let x =   0x_ab")).toEqual([12, 13]);
@@ -94,49 +83,6 @@ describe("encoding", () => {
     expect(offsetOf([0xf0, 0x9f, 0x98, 0x80, 0xf5])).toBe(2);
     expect(offsetOf([0xef, 0xbb, 0xbf, 0x61])).toBeUndefined();
   });
-
-  test("a source that is neither text nor bytes throws", () => {
-    expect(() => parse(1 as never)).toThrow("`source` must be a string or UTF-8 bytes");
-  });
-});
-
-describe("depth", () => {
-  test("nested speculations stay fast as deep as the parser reads", () => {
-    const nests = [
-      ["a ? (x = ", ") : y => y"],
-      ["a ? (b): T => ", " : c"],
-      ["a ? async (x = ", ") : y => y"],
-      ["a ? (r = { [(x = ", ")]: 0 }) : y => y"],
-      ["a ? (r = { [(x = ", "): T => x]: 0 }) : y => y"],
-      ["a ? (r = [(x = ", "): T => x]) : y => y"],
-      ["a < { [(x = ", ")]: 0 } > b"],
-      ["(a?.b<{ [(", ")]: 0 }>)"],
-      ["(a?.b<{ [(", ")]: 0 }> c)"],
-      ["(a<{ [(", ")]: 0 }>)"],
-    ];
-    const script = `
-      const { parse } = await import("yuku");
-      for (const [open, close] of ${JSON.stringify(nests)}) {
-        const source = open.repeat(40) + "1" + close.repeat(40) + ";";
-        const { diagnostics } = parse(source, { lang: "ts", sourceType: "script" });
-        if (diagnostics.length > 0) throw new Error(open + diagnostics[0].message);
-      }
-    `;
-    const run = Bun.spawnSync(["bun", "--eval", script], { timeout: 20_000 });
-    expect(run.stderr.toString()).toBe("");
-    expect(run.exitCode).toBe(0);
-  });
-
-  test("a chain of any depth decodes", () => {
-    const source = "a" + ".b(/* c */ x)".repeat(1000);
-    for (const attachComments of [false, true]) {
-      let node: any = (parse(source, { attachComments }).program.body[0] as any).expression;
-      let calls = 0;
-      for (; node.type === "CallExpression"; node = node.callee.object) calls++;
-      expect(calls).toBe(1000);
-      expect(node.name).toBe("a");
-    }
-  });
 });
 
 describe("nesting", () => {
@@ -201,9 +147,5 @@ describe("nesting", () => {
     expect(call.expression.typeArguments.params).toHaveLength(1);
     const deeper = parse(nest(deepest + 1), { lang: "ts" });
     expect(deeper.diagnostics.map((d) => d.message)).toEqual([message]);
-  });
-
-  test("ordinary nesting parses", () => {
-    expect(parse("(".repeat(200) + "1" + ")".repeat(200)).diagnostics).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../ast.zig");
 const Parser = @import("../parser.zig").Parser;
 const Error = @import("../parser.zig").Error;
+const Token = @import("../token.zig").Token;
 const TokenTag = @import("../token.zig").TokenTag;
 
 const literals = @import("literals.zig");
@@ -288,7 +289,7 @@ fn parseIndexSignatureElement(
     return node;
 }
 
-const Modifiers = struct {
+pub const Modifiers = struct {
     static: bool = false,
     async: bool = false,
     generator: bool = false,
@@ -302,15 +303,51 @@ const Modifiers = struct {
     optional: bool = false,
     definite: bool = false,
 
-    fn conflicts(self: Modifiers, tag: TokenTag) bool {
-        // `accessor` sits directly before the key, so a following modifier word is the key
-        if (self.accessor) return true;
+    pub fn add(self: *Modifiers, parser: *Parser, token: Token) Error!void {
+        defer self.set(token.tag);
+        const name = @tagName(token.tag);
+        if (self.has(token.tag)) return parser.report(
+            token.span,
+            try parser.fmt("'{s}' modifier already seen", .{name}),
+            .{ .help = "Remove the repeated modifier" },
+        );
+
+        const excluded: []const TokenTag = switch (token.tag) {
+            .public, .private, .protected => &.{ .public, .private, .protected },
+            .readonly, .declare => &.{.accessor},
+            .accessor => &.{ .readonly, .declare },
+            else => &.{},
+        };
+        const later: []const TokenTag = switch (token.tag) {
+            .public, .private, .protected => &.{
+                .static, .abstract, .override, .readonly, .accessor, .async,
+            },
+            .static => &.{ .override, .readonly, .accessor, .async },
+            .abstract => &.{ .override, .accessor },
+            .override => &.{ .readonly, .accessor, .async },
+            .declare => &.{.abstract},
+            else => &.{},
+        };
+        inline for (.{ excluded, later }, .{ "cannot be used with", "must precede" }) |tags, rule| {
+            for (tags) |tag| if (self.has(tag)) return parser.report(
+                token.span,
+                try parser.fmt("'{s}' modifier " ++ rule ++ " '{s}' modifier", .{
+                    name, @tagName(tag),
+                }),
+                .{},
+            );
+        }
+    }
+
+    fn has(self: Modifiers, tag: TokenTag) bool {
         return switch (tag) {
-            .async, .get, .set => self.async or self.kind != .method,
-            inline .static, .accessor, .declare, .abstract, .override, .readonly => |flag| {
+            .get, .set => self.kind != .method,
+            inline .public, .private, .protected => |access| {
+                return self.accessibility == @field(ast.Accessibility, @tagName(access));
+            },
+            inline .static, .async, .accessor, .declare, .abstract, .override, .readonly => |flag| {
                 return @field(self, @tagName(flag));
             },
-            .public, .private, .protected => self.accessibility != .none,
             else => unreachable,
         };
     }
@@ -334,22 +371,22 @@ fn parseModifiers(parser: *Parser, modifiers: *Modifiers) Error!ast.NodeIndex {
     while (isModifier(parser.current_token.tag, parser.tree.isTs())) {
         const token = parser.current_token;
         const next = parser.peekAhead();
-
-        // an accessor can never be a generator, so `get *` keeps `get` as a field key
-        const accessor_before_star = next.tag == .star and
-            (token.tag == .get or token.tag == .set);
-        const may_break_line = token.tag == .static or token.tag == .get or token.tag == .set;
+        const same_line = !next.hasLineTerminatorBefore();
 
         const is_modifier =
             !token.isEscaped() and
             canStartElementKey(next.tag) and
-            !accessor_before_star and
-            (may_break_line or !next.hasLineTerminatorBefore()) and
-            !modifiers.conflicts(token.tag);
+            modifiers.kind == .method and
+            switch (token.tag) {
+                // an accessor can never be a generator, so `get *` keeps `get` as a field key
+                .get, .set => next.tag != .star and !modifiers.async and !modifiers.accessor,
+                .static => same_line or !(modifiers.static or modifiers.accessor),
+                else => same_line,
+            };
         if (!is_modifier) return try literals.parseIdentifierName(parser) orelse .null;
 
+        try modifiers.add(parser, token);
         try parser.advance() orelse return .null;
-        modifiers.set(token.tag);
     }
     return .null;
 }

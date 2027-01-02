@@ -25392,11 +25392,11 @@ error: The operand of an increment or decrement operator must be a variable or a
    |
 
 ✓ test/parser/suite/js/fail/851cb4f479374df9.js
-error: Expected ';' after the class field, but found 'bar'
+error: 'static' modifier must precede 'accessor' modifier
    |
  1 | class Foo {
  2 |   accessor static bar;
-   |                   ^^^
+   |            ^^^^^^
  3 | }
    |
 
@@ -28564,11 +28564,13 @@ error: Classes can only be declared at the top level or inside a block
 
 
 ✓ test/parser/suite/js/fail/95e67679ebbacf14.js
-error: Expected ';' after the class field, but found 'static'
+error: 'static' modifier already seen
    |
  1 | class A {static static static(){}}
-   |                        ^^^^^^
+   |                 ^^^^^^
    |
+   = help: Remove the repeated modifier
+
 
 ✓ test/parser/suite/js/fail/96060983e86029b6.js
 error: A destructuring declaration must have an initializer

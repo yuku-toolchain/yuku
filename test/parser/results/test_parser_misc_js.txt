@@ -1,8 +1,8 @@
 test/parser/misc/js
 ===================
-Passed:       82/82 (100.00%)
+Passed:       84/84 (100.00%)
 Failed:       0
-AST mismatch: 0/82
+AST mismatch: 0/84
 
 ✓ test/parser/misc/js/accessor-line-terminator.js
 ✓ test/parser/misc/js/arrow-parameter-parenthesized-with-computed-key.js
@@ -99,6 +99,15 @@ error: An identifier or keyword cannot immediately follow a numeric literal
 ✓ test/parser/misc/js/bigint-class-property-key.js
 ✓ test/parser/misc/js/bigint-object-key.js
 ✓ test/parser/misc/js/binary-literal-with-separator.js
+✓ test/parser/misc/js/class-accessor-modifier-after-get.js
+error: Expected '(' to start the accessor parameters, but found 'x'
+   |
+ 1 | class C {
+ 2 |   get static x() { return 1; }
+   |              ^
+ 3 | }
+   |
+
 ✓ test/parser/misc/js/class-accessor-modifier-names.js
 ✓ test/parser/misc/js/class-async-line-terminator.js
 ✓ test/parser/misc/js/class-extends-async-arrow-function-1.js
@@ -156,6 +165,17 @@ error: 'await' is a reserved word in async functions and modules and cannot be u
 
 ✓ test/parser/misc/js/class-field-await.js
 ✓ test/parser/misc/js/class-field-yield.js
+✓ test/parser/misc/js/class-modifier-order.js
+error: 'static' modifier already seen
+   |
+10 | class Misplaced {
+11 |   static static a;
+   |          ^^^^^^
+12 |   async static b() {}
+   |
+   = help: Remove the repeated modifier
+
+
 ✓ test/parser/misc/js/class-static-block-await-context.js
 ✓ test/parser/misc/js/decorated-class-expression.js
 ✓ test/parser/misc/js/decorated-export-both-sides.module.js

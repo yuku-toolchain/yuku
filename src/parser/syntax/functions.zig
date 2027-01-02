@@ -216,21 +216,12 @@ fn parseFormalParameter(
     if (is_ts and parser.at(.this)) return parseThisParameter(parser);
 
     var is_property = false;
-    var accessibility: ast.Accessibility = .none;
-    var readonly = false;
-    var override = false;
+    var modifiers: class.Modifiers = .{};
     if (is_ts and allow_parameter_properties) while (isParameterPropertyModifierStart(parser)) {
         const token = parser.current_token;
         try parser.advanceWithoutEscapeCheck() orelse return null;
         try parser.reportIfEscapedKeyword(token);
-        switch (token.tag) {
-            inline .public, .private, .protected => |tag| {
-                accessibility = @field(ast.Accessibility, @tagName(tag));
-            },
-            .readonly => readonly = true,
-            .override => override = true,
-            else => unreachable,
-        }
+        try modifiers.add(parser, token);
         is_property = true;
     };
 
@@ -259,9 +250,9 @@ fn parseFormalParameter(
     if (is_property) return try parser.finish(start, .{ .ts_parameter_property = .{
         .decorators = decorators,
         .parameter = pattern,
-        .override = override,
-        .readonly = readonly,
-        .accessibility = accessibility,
+        .override = modifiers.override,
+        .readonly = modifiers.readonly,
+        .accessibility = modifiers.accessibility,
     } });
 
     ts.applyDecoratorsToPattern(parser, pattern, decorators);
