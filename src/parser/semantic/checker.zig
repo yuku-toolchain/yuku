@@ -105,13 +105,13 @@ pub const Checker = struct {
             // duplicate params are legal only in sloppy simple-parameter-list functions (15.1.1)
             // https://tc39.es/ecma262/#sec-parameter-lists-static-semantics-early-errors
             if (existing.parameter and flags.parameter) {
-                if (enclosingParameters(ctx)) |params| {
-                    const must_be_unique = isStrict(ctx) or
-                        params.kind == .unique_formal_parameters or
+                const must_be_unique = isStrict(ctx) or if (enclosingParameters(ctx)) |params|
+                    params.kind == .unique_formal_parameters or
                         params.kind == .arrow_formal_parameters or
-                        static_semantics.findNonSimpleParameter(ctx.tree, params) != null;
-                    if (must_be_unique) try self.reportRedeclaration(name, node, sym, ctx);
-                }
+                        static_semantics.findNonSimpleParameter(ctx.tree, params) != null
+                else
+                    true;
+                if (must_be_unique) try self.reportRedeclaration(name, node, sym, ctx);
             }
         }
 
@@ -184,10 +184,13 @@ pub const Checker = struct {
         // https://tc39.es/ecma262/#sec-class-definitions-static-semantics-early-errors
         if (!lexical.isArguments(name)) return;
         const holder = enclosing(ctx, &.{ .function, .property_definition, .static_block });
-        if (holder != null and holder.? != .function) {
-            const message = "'arguments' cannot be referenced in property initializers or class" ++
-                " static initialization blocks";
-            try self.report(node, message, .{});
+        switch (holder orelse return) {
+            .property_definition, .static_block => {
+                const message = "'arguments' cannot be referenced in property initializers or" ++
+                    " class static initialization blocks";
+                try self.report(node, message, .{});
+            },
+            else => {},
         }
     }
 
@@ -263,14 +266,21 @@ pub const Checker = struct {
         if (!eql(u8, ctx.tree.string(directive.value), "use strict")) return;
 
         const function = enclosing(ctx, &.{ .function, .arrow_function_expression });
-        const params_index = switch (function orelse return) {
-            inline .function, .arrow_function_expression => |f| f.params,
-            else => unreachable,
+        const non_simple = switch (function orelse return) {
+            inline .function, .arrow_function_expression => |f| function: {
+                if (f.params == .null) return;
+                const params = ctx.tree.data(f.params).formal_parameters;
+                break :function static_semantics.findNonSimpleParameter(ctx.tree, params);
+            },
+            else => |data| dialect: {
+                const parts = ctx.tree.extra(data.dialect.children);
+                break :dialect static_semantics.findNonSimplePart(
+                    ctx.tree,
+                    parts[0 .. parts.len - 1],
+                );
+            },
         };
-        if (params_index == .null) return;
-
-        const params = ctx.tree.data(params_index).formal_parameters;
-        if (static_semantics.findNonSimpleParameter(ctx.tree, params)) |param| {
+        if (non_simple) |param| {
             const message = "'use strict' directive cannot be used with non-simple parameter list";
             try self.report(node, message, .{
                 .labels = try self.labels(&.{self.label(param, "non-simple parameter")}),
@@ -991,7 +1001,9 @@ pub const Checker = struct {
                 .function => return .{ .function = above.next() },
                 .property_definition => |field| if (field.value == child) return .class_element,
                 .static_block => return .class_element,
-                else => {},
+                else => |data| if (data.isDialectFunction()) {
+                    return .{ .function = above.next() };
+                },
             }
         }
         return .none;
@@ -1022,7 +1034,7 @@ pub const Checker = struct {
     fn isFunctionBoundary(data: ast.NodeData) bool {
         return switch (data) {
             .function, .arrow_function_expression, .static_block => true,
-            else => false,
+            else => data.isDialectFunction(),
         };
     }
 
@@ -1104,7 +1116,10 @@ pub const Checker = struct {
             .ts_interface_declaration => .{ .flags = .{ .interface = true }, .counted = false },
             .function => |func| .{ .flags = .{ .function = true }, .counted = func.body != .null },
             .class => .{ .flags = .{ .class = true }, .counted = true },
-            else => return .default_expression,
+            else => |data| if (data.isDialectFunction())
+                .{ .flags = .{ .function = true }, .counted = true }
+            else
+                return .default_expression,
         } };
     }
 
@@ -1288,12 +1303,13 @@ inline fn isStrict(ctx: *const Ctx) bool {
     return ctx.scope.get(ctx.scope.current).flags.strict;
 }
 
+// the closest of `tags`, or a function of the dialect
 fn enclosing(ctx: *const Ctx, comptime tags: []const ast.NodeTag) ?ast.NodeData {
     const set = comptime std.EnumSet(ast.NodeTag).initMany(tags);
     var iter = ctx.path.ancestors();
     while (iter.next()) |i| {
         const data = ctx.tree.data(i);
-        if (set.contains(data)) return data;
+        if (set.contains(data) or data.isDialectFunction()) return data;
     }
     return null;
 }

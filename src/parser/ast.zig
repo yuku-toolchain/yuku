@@ -2377,7 +2377,7 @@ pub const NodeData = union(enum) {
             => true,
             .function => |f| f.type == .function_declaration or f.type == .ts_declare_function,
             .class => |c| c.type == .class_declaration,
-            else => false,
+            else => self.isDialectFunction(),
         };
     }
 
@@ -2435,6 +2435,14 @@ pub const NodeData = union(enum) {
             => true,
             .function => |f| f.type == .function_declaration or f.type == .ts_declare_function,
             .class => |c| c.type == .class_declaration,
+            else => self.isDialectFunction(),
+        };
+    }
+
+    /// Whether the node is a function declaration of the dialect compiled in.
+    pub fn isDialectFunction(self: NodeData) bool {
+        return switch (self) {
+            .dialect => |node| @import("dialect.zig").shape(node.kind).function,
             else => false,
         };
     }

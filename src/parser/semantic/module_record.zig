@@ -4,6 +4,7 @@ const std = @import("std");
 const ast = @import("../ast.zig");
 const static_semantics = @import("spec").static_semantics;
 const binder = @import("binder.zig");
+const dialect = @import("../dialect.zig");
 const sc = @import("scope.zig");
 
 const Allocator = std.mem.Allocator;
@@ -151,7 +152,10 @@ const Collector = struct {
                 const symbol: SymbolId = switch (declaration) {
                     inline .function, .class, .ts_interface_declaration => |d| self.symbolAt(d.id),
                     .identifier_reference => |id| self.moduleBinding(id.name),
-                    else => .none,
+                    else => if (dialect.functionParts(self.tree, decl.declaration)) |parts|
+                        self.symbolAt(parts[0])
+                    else
+                        .none,
                 };
                 try self.exports.append(self.allocator, .{
                     .kind = .named,
@@ -322,7 +326,9 @@ const Collector = struct {
                     try self.exportLocal(head, type_only);
                 }
             },
-            else => {},
+            else => if (dialect.functionParts(self.tree, declaration)) |parts| {
+                if (parts[0] != .null) try self.exportLocal(parts[0], type_only);
+            },
         }
     }
 

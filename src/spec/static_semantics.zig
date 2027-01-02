@@ -46,6 +46,12 @@ pub fn containsExpression(tree: *const ast.Tree, pattern: ast.NodeIndex) bool {
         },
         .binding_property => |property| return property.computed or
             containsExpression(tree, property.value),
+        .dialect => |node| {
+            for (tree.extra(node.children)) |child| {
+                if (containsExpression(tree, child)) return true;
+            }
+            return false;
+        },
         else => return false,
     }
 }
@@ -103,5 +109,20 @@ pub fn findNonSimpleParameter(tree: *const ast.Tree, params: ast.FormalParameter
         }
     }
 
+    return null;
+}
+
+/// `findNonSimpleParameter` for the parts of a dialect's function before its body.
+pub fn findNonSimplePart(tree: *const ast.Tree, parts: []const ast.NodeIndex) ?ast.NodeIndex {
+    for (parts) |part| {
+        if (part == .null) continue;
+        switch (tree.data(part)) {
+            .assignment_pattern, .object_pattern, .array_pattern, .binding_rest_element => return part,
+            .dialect => |node| {
+                if (findNonSimplePart(tree, tree.extra(node.children))) |param| return param;
+            },
+            else => {},
+        }
+    }
     return null;
 }

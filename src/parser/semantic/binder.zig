@@ -574,7 +574,10 @@ pub const Semantic = struct {
         if (sym.flags.isHoistingVar()) {
             const body = switch (tree.data(scope_node)) {
                 inline .function, .arrow_function_expression => |f| f.body,
-                else => return true,
+                else => body: {
+                    const parts = dialect.functionParts(tree, scope_node) orelse return true;
+                    break :body parts[parts.len - 1];
+                },
             };
             return self.hasAncestor(node, body);
         }
@@ -805,6 +808,8 @@ pub const SymbolTracker = struct {
         excludes: Symbol.Flags = .{},
         scope: ScopeId = .root,
         block_function: bool = false,
+        /// Names a function of the dialect, whose other bindings are its parameters.
+        names_function: bool = false,
 
         fn of(
             comptime kind: std.meta.DeclEnum(Symbol.Excludes),
@@ -937,10 +942,7 @@ pub const SymbolTracker = struct {
                 const is_decl = func.type == .function_declaration or
                     func.type == .ts_declare_function;
                 const outer = scope.get(scope.current).parent;
-                const target = if (is_decl and scope.get(outer).kind == .function_body)
-                    scope.get(outer).hoist_target
-                else
-                    outer;
+                const target = if (is_decl) functionTarget(scope, outer) else outer;
                 const var_like = switch (scope.get(target).kind) {
                     .function, .function_body, .global, .static_block => true,
                     else => false,
@@ -1068,7 +1070,16 @@ pub const SymbolTracker = struct {
 
             .dialect => {
                 const shape = dialect.shape(data.dialect.kind);
-                if (shape.lexical_bindings) {
+                if (shape.function) {
+                    const outer = scope.get(scope.current).parent;
+                    self.pending = .of(.function, self.ambient, functionTarget(scope, outer));
+                    self.pending.excludes = self.pending.excludes.merge(self.excluded_imports);
+                    // it has no overloads
+                    self.pending.excludes.function = true;
+                    self.pending.names_function = true;
+                    const name = self.tree.extra(data.dialect.children)[0];
+                    if (name == .null) self.enterParameters(scope);
+                } else if (shape.lexical_bindings) {
                     self.pending = .of(.block_scoped_var, self.ambient, scope.current);
                     self.pending.excludes = self.pending.excludes.merge(self.excluded_imports);
                 } else if (shape.catch_bindings) {
@@ -1078,6 +1089,17 @@ pub const SymbolTracker = struct {
 
             else => {},
         }
+    }
+
+    // a function at the top of a body belongs where a `var` there does
+    fn functionTarget(scope: *const sc.ScopeTracker, outer: ScopeId) ScopeId {
+        const around = scope.get(outer);
+        return if (around.kind == .function_body) around.hoist_target else outer;
+    }
+
+    fn enterParameters(self: *SymbolTracker, scope: *const sc.ScopeTracker) void {
+        self.pending = .of(.parameter, self.ambient, scope.current);
+        self.export_state = .none;
     }
 
     noinline fn enterBody(
@@ -1149,6 +1171,7 @@ pub const SymbolTracker = struct {
                     const from = scope.current;
                     try self.passThrough(scopes, from, self.pending.scope, name, hash, sym_id);
                 }
+                if (self.pending.names_function) self.enterParameters(scope);
             },
             .ts_module_declaration => {
                 const decl = data.ts_module_declaration;
@@ -1805,7 +1828,9 @@ fn typeParametersOf(tree: *const ast.Tree, node: NodeIndex) NodeIndex {
         .ts_call_signature_declaration,
         .ts_construct_signature_declaration,
         => |signature| signature.type_parameters,
-        else => .null,
+        else => for (dialect.functionParts(tree, node) orelse return .null) |part| {
+            if (part != .null and tree.data(part) == .ts_type_parameter_declaration) break part;
+        } else .null,
     };
 }
 
@@ -1823,7 +1848,7 @@ fn inferScope(scope: *const sc.ScopeTracker, path: []const NodeIndex) ScopeId {
 // only non-arrow functions hold an arguments object, static blocks have none at all
 fn isArgumentsBarrier(tree: *const ast.Tree, scope: sc.Scope) bool {
     return switch (scope.kind) {
-        .function => tree.data(scope.node) == .function,
+        .function => tree.data(scope.node) != .arrow_function_expression,
         .static_block => true,
         else => false,
     };
@@ -1898,7 +1923,7 @@ fn hasExportStatement(tree: *const ast.Tree, statements: []const NodeIndex) bool
             .function => |func| if (func.type == .function_expression) return true,
             .class => |cls| if (cls.type == .class_expression) return true,
             .ts_interface_declaration => {},
-            else => return true,
+            else => |declaration| if (!declaration.isDialectFunction()) return true,
         },
         else => {},
     };
@@ -1925,7 +1950,7 @@ fn declaresName(tree: *const ast.Tree, stmt: NodeIndex, name: []const u8) bool {
         .export_named_declaration => |e| {
             return e.declaration != .null and declaresName(tree, e.declaration, name);
         },
-        else => return false,
+        else => (dialect.functionParts(tree, stmt) orelse return false)[0],
     };
     return namedIdentifier(tree, id, name);
 }

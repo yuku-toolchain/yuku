@@ -9,6 +9,7 @@ const expressions = @import("../expressions.zig");
 const functions = @import("../functions.zig");
 const patterns = @import("../patterns.zig");
 const object = @import("../object.zig");
+const dialect = @import("../../dialect.zig");
 const Speculation = @import("expressions.zig").Speculation;
 
 pub fn parseType(parser: *Parser) Error!?ast.NodeIndex {
@@ -119,6 +120,10 @@ inline fn parsePostfixType(parser: *Parser) Error!?ast.NodeIndex {
     return ty;
 }
 
+pub fn parseTypeOperand(parser: *Parser) Error!?ast.NodeIndex {
+    return try parsePostfixType(parser) orelse return parser.failExpected("Expected a type", .{});
+}
+
 noinline fn isTypeNext(parser: *Parser) bool {
     return isStartOfType(parser.peekAhead().tag);
 }
@@ -160,6 +165,10 @@ fn parseJSDocPostfix(
 inline fn parsePrimaryType(parser: *Parser) Error!?ast.NodeIndex {
     try parser.descend();
     defer parser.ascend();
+    if (comptime dialect.has(.type)) {
+        if (try dialect.at(.type, parser, .{})) |claimed| return claimed;
+    }
+
     const token = parser.current_token;
     if (token.tag == .identifier) return @call(.always_inline, parseTypeReference, .{parser});
 
@@ -402,7 +411,9 @@ fn isFunctionTypeAhead(parser: *Parser) Error!bool {
     if (!first.tag.isIdentifierLike()) return false;
 
     return switch (peek.next().tag) {
-        .colon, .question, .comma, .assign => true,
+        .colon, .comma, .assign => true,
+        // no type follows an optional parameter's `?`, so a dialect's type may start with `a?`
+        .question => !(comptime dialect.has(.type)) or !isStartOfType(peek.next().tag),
         .right_paren => (first.tag == .this or !first.tag.isUnconditionallyReserved()) and
             peek.next().tag == .arrow,
         else => false,

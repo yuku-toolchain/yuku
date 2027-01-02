@@ -302,7 +302,7 @@ export interface Dialect {
     keyed: boolean;
   }[];
   nodes: WeakMap<object, number>;
-  bindings: WeakSet<object>;
+  contexts: WeakMap<object, number>;
   text: number;
 }
 
@@ -321,5 +321,5 @@ function dialectOf(description: string): Dialect {
   }
   for (const { type, fields } of shapes) addChildKeys(type, fields);
   const text = shapes.findIndex((shape) => shape.text);
-  return { files, shapes, nodes: new WeakMap(), bindings: new WeakSet(), text };
+  return { files, shapes, nodes: new WeakMap(), contexts: new WeakMap(), text };
 }

@@ -109,7 +109,9 @@ const Ctx = packed struct(u32) {
     postfix_operand: bool = false,
     bare: bool = false,
     definite: bool = false,
-    _: u13 = 0,
+    // a `?` after the type belongs to a conditional type
+    extends_type: bool = false,
+    _: u12 = 0,
 
     fn assignment(ctx: Ctx) Ctx {
         return .{ .prec = Precedence.Assignment, .no_in = ctx.no_in };
@@ -117,6 +119,10 @@ const Ctx = packed struct(u32) {
 
     fn unary(ctx: Ctx) Ctx {
         return .{ .prec = Precedence.Unary, .no_instantiation = ctx.no_instantiation };
+    }
+
+    fn typeOperand(ctx: Ctx) Ctx {
+        return .{ .prec = TPrec.operator, .extends_type = ctx.extends_type };
     }
 };
 
@@ -692,7 +698,10 @@ const Printer = struct {
             .binary_expression => ctx.no_in and node.operator == .in,
             // minify's `!0` ranks as unary
             .boolean_literal => self.minifiesBooleans() and ctx.prec > Precedence.Unary,
-            .dialect => ctx.prec >= Precedence.Call,
+            .dialect => if (dialect.shape(node.kind).type_operator)
+                ctx.prec > TPrec.operator
+            else
+                ctx.prec >= Precedence.Call,
             else => false,
         };
         const fixed = comptime precedenceOf(tag);
@@ -903,6 +912,13 @@ const Printer = struct {
             },
             .conditional_expression => {
                 self.emitExpr(n.@"test", .{ .prec = Precedence.LogicalOr, .no_in = ctx.no_in });
+                // `x as T?` may start a dialect's type
+                if (comptime dialect.has(.type)) {
+                    const word = utils.isIdCont(self.out.lastByte());
+                    if (!self.out.pretty and word and endsWithTsCast(self.tree, n.@"test")) {
+                        self.out.writeRawByte(' ');
+                    }
+                }
                 self.print(.{ sp, "?", sp, value(n.consequent), sp, ":", sp });
                 self.emitExpr(n.alternate, ctx.assignment());
             },
@@ -972,7 +988,8 @@ const Printer = struct {
             },
             .ts_type_parameter => {
                 self.print(.{ .{ n.@"const", "const " }, .{ n.in, "in " }, .{ n.out, "out " } });
-                self.print(.{ n.name, .{ " extends ", n.constraint } });
+                const constraint: Ctx = .{ .extends_type = ctx.extends_type };
+                self.print(.{ n.name, .{ " extends ", at(n.constraint, constraint) } });
                 self.print(.{.{ sp, "=", sp, n.default }});
             },
             .ts_type_parameter_instantiation => self.print(.{ "<", n.params, ">" }),
@@ -985,11 +1002,16 @@ const Printer = struct {
                 at(n.type_annotation, .{ .prec = TPrec.primary }), "?",
             }),
             .ts_rest_type => self.print(.{ "...", n.type_annotation }),
-            .ts_union_type => self.emitTypeList(n.types, "|", TPrec.intersection),
-            .ts_intersection_type => self.emitTypeList(n.types, "&", TPrec.operator),
-            .ts_infer_type => self.print(.{ "infer ", n.type_parameter }),
+            .ts_union_type => self.emitTypeList(n.types, "|", .{
+                .prec = TPrec.intersection,
+                .extends_type = ctx.extends_type,
+            }),
+            .ts_intersection_type => self.emitTypeList(n.types, "&", ctx.typeOperand()),
+            .ts_infer_type => {
+                self.print(.{ "infer ", at(n.type_parameter, .{ .extends_type = true }) });
+            },
             .ts_type_operator => self.print(.{
-                n.operator.toString(), " ", at(n.type_annotation, .{ .prec = TPrec.operator }),
+                n.operator.toString(), " ", at(n.type_annotation, ctx.typeOperand()),
             }),
             .ts_parenthesized_type => self.print(.{ "(", n.type_annotation, ")" }),
             .ts_function_type, .ts_constructor_type => {
@@ -1750,19 +1772,19 @@ const Printer = struct {
     }
 
     // a lone member keeps its leading operator (`type X = | A`) so reparse keeps the wrapper
-    fn emitTypeList(self: *Self, types: IndexRange, comptime op: *const [1:0]u8, floor: u8) void {
+    fn emitTypeList(self: *Self, types: IndexRange, comptime op: *const [1:0]u8, member: Ctx) void {
         const list = self.tree.extra(types);
         if (list.len == 1) self.print(.{ op, sp });
         for (list, 0..) |x, i| {
             if (i > 0) self.print(.{ sp, op, sp });
-            self.emitExpr(x, .{ .prec = floor });
+            self.emitExpr(x, member);
         }
     }
 
     fn emit_ts_conditional_type(self: *Self, t: *const ast.TSConditionalType) void {
         self.emitExpr(t.check_type, .{ .prec = TPrec.@"union", .defer_trailing = true });
         self.writeKeywordThenOwed(" extends");
-        self.emitExpr(t.extends_type, .{ .prec = TPrec.@"union" });
+        self.emitExpr(t.extends_type, .{ .prec = TPrec.@"union", .extends_type = true });
         self.print(.{ sp, "?", sp, t.true_type, sp, ":", sp, t.false_type });
     }
 
@@ -1885,12 +1907,12 @@ const Printer = struct {
         self.writeCharReferences(text, "&<>{}");
     }
 
-    fn emit_dialect(self: *Self, idx: NodeIndex, n: *const ast.Dialect) void {
+    fn emit_dialect(self: *Self, idx: NodeIndex, n: *const ast.Dialect, ctx: Ctx) void {
         if (dialect.shape(n.kind).text) return self.out.writeRawStr(self.tree.string(n.text));
         if (comptime !dialect.prints) {
             return self.diagnose(idx, "A dialect node prints only with its dialect");
         }
-        var printer: DialectPrinter = .{ .inner = self, .index = idx };
+        var printer: DialectPrinter = .{ .inner = self, .index = idx, .ctx = ctx };
         dialect.print(&printer, n.kind, self.tree.extra(n.children));
     }
 };
@@ -2094,6 +2116,7 @@ fn precedenceOf(tag: NodeTag) u8 {
 pub const DialectPrinter = struct {
     inner: *Printer,
     index: NodeIndex,
+    ctx: Ctx,
 
     pub inline fn tree(w: *const DialectPrinter) *const Tree {
         return w.inner.tree;
@@ -2112,6 +2135,23 @@ pub const DialectPrinter = struct {
     /// Prints any node, standard or the dialect's.
     pub inline fn node(w: *const DialectPrinter, index: NodeIndex) void {
         w.inner.emit(index);
+    }
+
+    /// Prints nodes separated by commas.
+    pub inline fn list(w: *const DialectPrinter, items: []const NodeIndex) void {
+        w.inner.emitItems(items, .null, .{}, .value);
+    }
+
+    /// Prints a space and the operand of a `type_operator` on the same line, in parentheses where
+    /// it needs them.
+    pub inline fn typeOperand(w: *const DialectPrinter, index: NodeIndex) void {
+        w.inner.emitRestrictedArg(index, w.ctx.typeOperand());
+    }
+
+    /// Whether a `?` in this type would belong to a conditional type, as in the `B` of
+    /// `A extends B ? C : D`.
+    pub inline fn inExtendsType(w: *const DialectPrinter) bool {
+        return w.ctx.extends_type;
     }
 
     /// Prints statements between braces.
