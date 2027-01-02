@@ -2,6 +2,7 @@ const std = @import("std");
 const ast = @import("../ast.zig");
 const static_semantics = @import("spec").static_semantics;
 const dialect = @import("../dialect.zig");
+const SymbolId = @import("binder.zig").SymbolId;
 
 const Allocator = std.mem.Allocator;
 
@@ -11,7 +12,7 @@ pub const ScopeId = enum(u32) { root = 0, none = std.math.maxInt(u32), _ };
 pub const module_scope: ScopeId = @fromBackingInt(1);
 
 /// A lexical scope.
-pub const Scope = struct {
+pub const Scope = extern struct {
     /// The node that created the scope.
     node: ast.NodeIndex,
     /// The parent scope, or `.none` for the root.
@@ -20,6 +21,8 @@ pub const Scope = struct {
     hoist_target: ScopeId,
     kind: Kind,
     flags: Flags,
+    _pad: u16 = 0,
+    symbols: SymbolId = .none,
 
     /// The construct that created a scope.
     pub const Kind = enum(u8) {
@@ -57,9 +60,10 @@ pub const Scope = struct {
         }
     };
 
-    pub const Flags = struct {
+    pub const Flags = packed struct(u8) {
         /// Whether the scope is strict mode code.
         strict: bool = false,
+        _: u7 = 0,
     };
 };
 
@@ -118,7 +122,7 @@ pub const ScopeTracker = struct {
         .ts_enum_body,
     });
 
-    const opens_scope = opens_block.unionWith(.initMany(&.{
+    pub const opens_scope = opens_block.unionWith(.initMany(&.{
         .function,
         .arrow_function_expression,
         .function_body,
@@ -134,7 +138,7 @@ pub const ScopeTracker = struct {
     pub fn init(tree: *ast.Tree) Allocator.Error!ScopeTracker {
         const alloc = tree.allocator();
         var self = ScopeTracker{ .tree = tree, .allocator = alloc };
-        try self.scopes.ensureTotalCapacity(alloc, @max(16, tree.nodes.len / 16));
+        try self.scopes.ensureTotalCapacity(alloc, @max(16, tree.nodes.items.len / 16));
         self.scopes.appendAssumeCapacity(.{
             .node = tree.root,
             .parent = .none,
@@ -152,7 +156,7 @@ pub const ScopeTracker = struct {
         node: ast.NodeIndex,
         strict: bool,
     ) Allocator.Error!void {
-        std.debug.assert(kind == .module or opens_scope.contains(self.tree.data(node)));
+        std.debug.assert(kind == .module or opens_scope.contains(self.tree.tag(node)));
         const id: ScopeId = @fromBackingInt(@intCast(self.scopes.items.len));
         const parent = self.get(self.current);
         try self.scopes.append(self.allocator, .{
@@ -170,32 +174,30 @@ pub const ScopeTracker = struct {
         comptime tag: ast.NodeTag,
         index: ast.NodeIndex,
         parent: ast.NodeIndex,
-        data: ast.NodeData,
+        fields: ast.Fields(tag),
     ) Allocator.Error!void {
         switch (tag) {
-            .directive => if (isUseStrict(self.tree, data)) {
+            .directive => if (isUseStrict(self.tree, fields)) {
                 self.scopes.items[@backingInt(self.current)].flags.strict = true;
             },
             .function => {
-                const func = data.function;
-                const strict = self.isStrictFunction(func.body);
-                const declaration = func.type == .function_declaration or
-                    func.type == .ts_declare_function;
-                if (!declaration and func.id != .null) {
+                const strict = self.isStrictFunction(fields.body);
+                const declaration = fields.type == .function_declaration or
+                    fields.type == .ts_declare_function;
+                if (!declaration and fields.id != .null) {
                     try self.pushScope(.expression_name, index, strict);
                 }
                 // a function an if clause holds sits alone in a block of its own (B.3.3)
                 // https://tc39.es/ecma262/#sec-functiondeclarations-in-ifstatement-statement-clauses
                 if (declaration and !self.tree.isTs() and parent != .null and
-                    self.tree.data(parent) == .if_statement)
+                    self.tree.tag(parent) == .if_statement)
                 {
                     try self.pushScope(.block, index, false);
                 }
                 try self.pushScope(.function, index, strict);
             },
             .arrow_function_expression => {
-                const body = data.arrow_function_expression.body;
-                try self.pushScope(.function, index, self.isStrictFunction(body));
+                try self.pushScope(.function, index, self.isStrictFunction(fields.body));
             },
             .function_body => {
                 if (parent == .null) return;
@@ -229,16 +231,15 @@ pub const ScopeTracker = struct {
             .ts_module_block => try self.pushScope(.ts_module, index, false),
             // a scope per qualifier of `namespace A.B.C {}`
             .ts_module_declaration => {
-                var name = data.ts_module_declaration.id;
-                while (self.tree.data(name) == .ts_qualified_name) {
+                var name = fields.id;
+                while (self.tree.tag(name) == .ts_qualified_name) {
                     try self.pushScope(.ts_module, index, false);
-                    name = self.tree.data(name).ts_qualified_name.left;
+                    name = self.tree.get(.ts_qualified_name, name).left;
                 }
             },
             .class => {
-                const cls = data.class;
                 // class code is always strict (15.7.14)
-                if (cls.type != .class_declaration and cls.id != .null) {
+                if (fields.type != .class_declaration and fields.id != .null) {
                     try self.pushScope(.expression_name, index, true);
                 }
                 try self.pushScope(.class, index, true);
@@ -246,10 +247,10 @@ pub const ScopeTracker = struct {
             .static_block => try self.pushScope(.static_block, index, false),
             .decorator => {
                 try self.decorator_saved.append(self.allocator, self.current);
-                const on_class = parent != .null and self.tree.data(parent) == .class;
+                const on_class = parent != .null and self.tree.tag(parent) == .class;
                 self.current = self.decoratorScope(on_class);
             },
-            .dialect => if (dialect.shape(data.dialect.kind).block_scope) {
+            .dialect => if (dialect.shape(fields.kind).block_scope) {
                 try self.pushScope(.block, index, false);
             },
             else => if (comptime opens_block.contains(tag)) {
@@ -286,18 +287,16 @@ pub const ScopeTracker = struct {
     fn isStrictFunction(self: *const ScopeTracker, body_index: ast.NodeIndex) bool {
         if (self.get(self.current).flags.strict) return true;
         if (body_index == .null) return false;
-        const body = self.tree.data(body_index);
-        if (body != .function_body) return false;
-        for (self.tree.extra(body.function_body.body)) |statement| {
-            const data = self.tree.data(statement);
-            if (data != .directive) break;
-            if (isUseStrict(self.tree, data)) return true;
+        if (self.tree.tag(body_index) != .function_body) return false;
+        for (self.tree.extra(self.tree.get(.function_body, body_index).body)) |statement| {
+            if (self.tree.tag(statement) != .directive) break;
+            if (isUseStrict(self.tree, self.tree.get(.directive, statement))) return true;
         }
         return false;
     }
 
-    fn isUseStrict(tree: *const ast.Tree, directive: ast.NodeData) bool {
-        return std.mem.eql(u8, tree.string(directive.directive.value), "use strict");
+    fn isUseStrict(tree: *const ast.Tree, directive: ast.Directive) bool {
+        return std.mem.eql(u8, tree.string(directive.value), "use strict");
     }
 
     /// The scope with the given id.

@@ -13,9 +13,7 @@ const ts = @import("ts/types.zig");
 
 pub fn parseObjectExpression(parser: *Parser) Error!?ast.NodeIndex {
     const object = try grammar.parseBracketed(parser, .object) orelse return null;
-    return try parser.finish(object.start, .{
-        .object_expression = .{ .properties = object.elements },
-    });
+    return try parser.finish(object.start, .object_expression, .{ .properties = object.elements });
 }
 
 pub fn parseProperty(parser: *Parser) Error!?ast.NodeIndex {
@@ -72,14 +70,14 @@ pub fn parseProperty(parser: *Parser) Error!?ast.NodeIndex {
 
     if (try parser.eat(.colon) orelse return null) {
         const value = try expressions.parseAssignment(parser) orelse return null;
-        return try parser.finish(start, .{ .object_property = .{
+        return try parser.finish(start, .object_property, .{
             .key = key,
             .value = value,
             .kind = .init,
             .method = false,
             .shorthand = false,
             .computed = computed,
-        } });
+        });
     }
 
     // a shorthand `a`, or the CoverInitializedName `a = default`
@@ -117,26 +115,27 @@ pub fn parseProperty(parser: *Parser) Error!?ast.NodeIndex {
     else
         .null;
     var value = try parser.tree.addNode(
-        .{ .identifier_reference = .{ .name = key_data.identifier_name.name } },
+        .identifier_reference,
+        .{ .name = key_data.identifier_name.name },
         key_span,
     );
     if (default_value != .null) {
-        value = try parser.finish(key_span.start, .{ .assignment_expression = .{
+        value = try parser.finish(key_span.start, .assignment_expression, .{
             .left = value,
             .right = default_value,
             .operator = .assign,
-        } });
+        });
         parser.state.cover_init_names += 1;
     }
 
-    return try parser.finish(start, .{ .object_property = .{
+    return try parser.finish(start, .object_property, .{
         .key = key,
         .value = value,
         .kind = .init,
         .method = false,
         .shorthand = true,
         .computed = false,
-    } });
+    });
 }
 
 pub fn parsePropertyKey(
@@ -221,7 +220,7 @@ fn parseMethod(
     const return_type = try ts.parseReturnTypeAnnotation(parser) orelse return null;
     const body = try functions.parseFunctionBody(parser, .required) orelse return null;
 
-    const function = try parser.finish(function_start, .{ .function = .{
+    const function = try parser.finish(function_start, .function, .{
         .type = .function_expression,
         .id = .null,
         .generator = is_generator,
@@ -230,13 +229,13 @@ fn parseMethod(
         .body = body,
         .type_parameters = type_parameters,
         .return_type = return_type,
-    } });
-    return try parser.finish(start, .{ .object_property = .{
+    });
+    return try parser.finish(start, .object_property, .{
         .key = key,
         .value = function,
         .kind = kind,
         .method = kind == .init,
         .shorthand = false,
         .computed = computed,
-    } });
+    });
 }

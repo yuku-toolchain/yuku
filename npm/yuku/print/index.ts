@@ -1,6 +1,6 @@
 import { assertNode } from "../ast/walk";
 import type { Core } from "../core/core";
-import { decodeDiagnostics } from "../core/decode";
+import { detailsOf, diagnosticsOf } from "../core/decoded";
 import { encode } from "../core/encode";
 import { isTs, shippedCore, treeFlags } from "../core/read";
 import { SourceFile } from "../file/source-file";
@@ -79,7 +79,7 @@ const SOURCE_MAP = 1 << 3;
 const QUOTES_SHIFT = 4;
 const COMMENTS_SHIFT = 6;
 const INDENT_SHIFT = 9;
-const RESULT_HEADER_BYTES = 12;
+const RESULT_HEADER_BYTES = 8;
 
 const utf8 = new TextDecoder("utf-8", { ignoreBOM: true });
 
@@ -95,24 +95,22 @@ export function print(target: SourceFile | Node, options: PrintOptions = {}): Pr
   }
   const source = settings === null ? "" : file!.source;
 
-  let buffer = file === null ? null : file._printSource(bits);
-  if (buffer === null) {
+  let bytes = file === null ? null : file._printSource(bits);
+  if (bytes === null) {
     const node = target instanceof SourceFile ? target.program : target;
     if (node.type === "Hashbang") return { code: `#!${node.value}`, diagnostics: [], map: null };
     const core = options.core ?? file?._core ?? shippedCore;
-    const tree = encode(node, file !== null && isTs(file.lang), false, core.backend().dialect);
+    const tree = encode(node, file !== null && isTs(file.lang), null, core.backend().dialect);
     const flags = file === null ? 0 : treeFlags(file.lang, file.sourceType);
-    buffer = core.backend().runTree("printTree", tree, source, flags, bits);
+    bytes = core.backend().runTree("printTree", tree, source, flags, bits);
   }
 
-  const header = new DataView(buffer, 0, RESULT_HEADER_BYTES);
+  const header = new DataView(bytes.buffer, bytes.byteOffset, RESULT_HEADER_BYTES);
   const codeEnd = RESULT_HEADER_BYTES + header.getUint32(0, true);
   const mappingsEnd = codeEnd + header.getUint32(4, true);
-  const bytes = new Uint8Array(buffer);
   const path = file?.path ?? null;
   const code = utf8.decode(bytes.subarray(RESULT_HEADER_BYTES, codeEnd));
-  const count = header.getUint32(8, true);
-  const diagnostics = decodeDiagnostics(buffer, (mappingsEnd + 3) & ~3, count, path);
+  const diagnostics = diagnosticsOf(detailsOf(bytes.subarray(mappingsEnd)), path);
   if (settings === null) return { code, diagnostics, map: null };
   const map: SourceMap = {
     version: 3,

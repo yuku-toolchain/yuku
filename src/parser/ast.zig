@@ -4,6 +4,8 @@ const std = @import("std");
 const strings = @import("strings.zig");
 
 pub const String = strings.String;
+pub const Interner = strings.Interner;
+pub const TextId = strings.TextId;
 
 pub const Span = @import("token.zig").Span;
 pub const Token = @import("token.zig").Token;
@@ -12,7 +14,10 @@ pub const TokenFlag = @import("token.zig").TokenFlag;
 pub const TokenMask = @import("token.zig").Mask;
 pub const Precedence = @import("token.zig").Precedence;
 
-const CommentIndex = @import("comments.zig").Index;
+pub const storage = @import("node.zig");
+pub const Node = storage.Node;
+
+pub const CommentIndex = @import("comments.zig").Index;
 pub const CommentIterator = @import("comments.zig").Iterator;
 
 pub const Severity = enum {
@@ -84,17 +89,19 @@ pub const Lang = enum {
 ///
 /// An attached comment prints `before`, `after`, or `inside` its node, and
 /// `same_line` says whether it shares a line with that edge of the node.
-pub const Comment = struct {
-    type: Type,
+pub const Comment = extern struct {
     /// The text without delimiters.
     value: String,
     /// Empty for a comment added with `Tree.addComment`.
     span: Span = .{ .start = 0, .end = 0 },
+    node: NodeIndex = .null,
+    type: Type,
     position: Position = .before,
     /// Whether it shares a line with the edge of the node it prints at.
     same_line: bool = false,
+    _pad: u8 = 0,
 
-    pub const Type = enum(u1) {
+    pub const Type = enum(u8) {
         line,
         block,
 
@@ -106,7 +113,7 @@ pub const Comment = struct {
         }
     };
 
-    pub const Position = enum(u2) {
+    pub const Position = enum(u8) {
         before,
         after,
         inside,
@@ -121,21 +128,32 @@ pub const Comment = struct {
 pub const Tree = struct {
     /// The `program` node.
     root: NodeIndex = .null,
-    nodes: NodeList = .empty,
-    /// Child lists of all nodes, read with `extra()`.
-    extras: std.ArrayList(NodeIndex) = .empty,
+    nodes: std.ArrayList(Node) = .{
+        .items = @constCast(&no_nodes),
+        .capacity = 0,
+        .pointer_stability = .{},
+    },
+    /// Child lists of all nodes, read with `extra()`, and the slots that do not fit a `Node`.
+    extras: std.ArrayList(u32) = .{
+        .items = @constCast(&no_extras),
+        .capacity = 0,
+        .pointer_stability = .{},
+    },
     diagnostics: std.ArrayList(Diagnostic) = .empty,
     /// Every comment of the source in order, unless the comment mode is `.none`.
-    comments: []const Comment = &.{},
+    comments: []Comment = &.{},
     /// The comments of each node, read with `commentsOf()`.
     comment_index: CommentIndex = .{},
     /// Every token in source order, ending with `eof`, when `Options.tokens` is set.
-    tokens: []const Token = &.{},
+    tokens: []Token = &.{},
     arena: std.heap.ArenaAllocator,
     source: []const u8 = "",
     strings: strings.ASTStringPool = .{},
     source_type: SourceType = .module,
     lang: Lang = .js,
+
+    const no_nodes: [1]Node = .{.{}};
+    pub const no_extras: [8]u32 = @splat(0);
 
     /// Creates a tree for `source`, or an empty one to build an AST with `addString()`.
     pub fn init(child_allocator: std.mem.Allocator, source: []const u8) Tree {
@@ -186,72 +204,134 @@ pub const Tree = struct {
         try self.diagnostics.append(self.arena.allocator(), diag);
     }
 
+    pub inline fn node(self: *const Tree, index: NodeIndex) *Node {
+        return &self.nodes.items[@backingInt(index)];
+    }
+
+    pub inline fn tag(self: *const Tree, index: NodeIndex) NodeTag {
+        return @fromBackingInt(@intCast(self.node(index).head.tag));
+    }
+
+    pub inline fn get(
+        self: *const Tree,
+        comptime node_tag: NodeTag,
+        index: NodeIndex,
+    ) Fields(node_tag) {
+        std.debug.assert(self.tag(index) == node_tag);
+        return storage.unpack(Fields(node_tag), self.node(index), self.extras.items);
+    }
+
     /// Returns the data for the node at the given index.
-    pub inline fn data(self: *const Tree, index: NodeIndex) NodeData {
-        return self.nodes.items(.data)[@backingInt(index)];
+    pub noinline fn data(self: *const Tree, index: NodeIndex) NodeData {
+        switch (self.tag(index)) {
+            inline else => |node_tag| {
+                return @unionInit(NodeData, @tagName(node_tag), self.get(node_tag, index));
+            },
+        }
     }
 
     /// Returns the span for the node at the given index.
     pub inline fn span(self: *const Tree, index: NodeIndex) Span {
-        return self.nodes.items(.span)[@backingInt(index)];
+        return self.node(index).span;
     }
 
     /// The nodes of a child list.
-    pub inline fn extra(self: *const Tree, range: IndexRange) []const NodeIndex {
-        return self.extras.items[range.start..][0..range.len];
+    pub inline fn extra(self: *const Tree, list: NodeList) []const NodeIndex {
+        const start = @backingInt(list);
+        return @ptrCast(self.extras.items[start + 1 ..][0..self.extras.items[start]]);
     }
 
     /// Replaces an existing node's data in place.
-    pub inline fn setData(self: *Tree, index: NodeIndex, new_data: NodeData) void {
-        self.nodes.items(.data)[@backingInt(index)] = new_data;
+    pub inline fn setData(
+        self: *Tree,
+        index: NodeIndex,
+        comptime node_tag: NodeTag,
+        fields: Fields(node_tag),
+    ) std.mem.Allocator.Error!void {
+        var packed_node = try self.pack(node_tag, fields, self.span(index));
+        packed_node.head.commented = self.hasComments(index);
+        self.node(index).* = packed_node;
     }
 
     /// Replaces an existing node's span in place.
     pub inline fn setSpan(self: *Tree, index: NodeIndex, new_span: Span) void {
         std.debug.assert(new_span.start <= new_span.end);
-        self.nodes.items(.span)[@backingInt(index)] = new_span;
+        self.node(index).span = new_span;
+    }
+
+    pub inline fn copyNode(self: *Tree, index: NodeIndex, from: NodeIndex) void {
+        const commented = self.hasComments(index);
+        self.node(index).* = self.node(from).*;
+        self.node(index).head.commented = commented;
     }
 
     /// Renames a name node in place, any node a declaration or a reference can be. A quoted
     /// name, such as the enum member `"a"`, keeps its quotes.
     pub fn setName(self: *Tree, index: NodeIndex, name: String) void {
-        switch (self.nodes.items(.data)[@backingInt(index)]) {
-            inline .binding_identifier,
+        const stored = self.node(index);
+        switch (self.tag(index)) {
+            .binding_identifier,
             .identifier_reference,
             .identifier_name,
             .label_identifier,
             .private_identifier,
             .jsx_identifier,
-            => |*node| node.name = name,
-            .string_literal => |*node| {
-                node.value = name;
-                node.raw = .empty;
-            },
+            => {},
+            .string_literal => stored.slots[2] = 0,
             else => unreachable,
         }
+        stored.slots[0..2].* = .{ name.start, name.end };
     }
 
     /// Appends a node and returns its index.
     pub inline fn addNode(
         self: *Tree,
-        node_data: NodeData,
+        comptime node_tag: NodeTag,
+        fields: Fields(node_tag),
         node_span: Span,
     ) std.mem.Allocator.Error!NodeIndex {
-        std.debug.assert(self.nodes.len < std.math.maxInt(u32));
         std.debug.assert(node_span.start <= node_span.end);
-        const index: NodeIndex = @fromBackingInt(@intCast(self.nodes.len));
-        const entry: Node = .{ .data = node_data, .span = node_span };
-        if (self.nodes.len < self.nodes.capacity) {
-            self.nodes.appendAssumeCapacity(entry);
-        } else {
-            try self.growNodes(entry);
-        }
+        return self.append(try self.pack(node_tag, fields, node_span));
+    }
+
+    pub inline fn append(self: *Tree, new_node: Node) std.mem.Allocator.Error!NodeIndex {
+        std.debug.assert(self.nodes.items.len < std.math.maxInt(u32));
+        const index: NodeIndex = @fromBackingInt(@intCast(self.nodes.items.len));
+        if (self.nodes.items.len >= self.nodes.capacity) try self.growNodes();
+        self.nodes.appendAssumeCapacity(new_node);
         return index;
     }
 
-    noinline fn growNodes(self: *Tree, entry: Node) std.mem.Allocator.Error!void {
+    inline fn pack(
+        self: *Tree,
+        comptime node_tag: NodeTag,
+        fields: Fields(node_tag),
+        node_span: Span,
+    ) std.mem.Allocator.Error!Node {
+        const kept = comptime storage.inlineSlotsOf(Fields(node_tag));
+        var slots: [storage.slotsOf(Fields(node_tag))]u32 = undefined;
+        var packed_node: Node = .{
+            .head = .{ .tag = @backingInt(node_tag), .flags = storage.pack(fields, &slots) },
+            .span = node_span,
+        };
+        packed_node.slots[0..kept].* = slots[0..kept].*;
+        if (kept < slots.len) packed_node.slots[kept] = try self.addSlots(slots[kept..]);
+        return packed_node;
+    }
+
+    inline fn addSlots(self: *Tree, slots: anytype) std.mem.Allocator.Error!u32 {
+        var used: u32 = 0;
+        for (slots) |slot| used |= slot;
+        if (used == 0) return 0;
+        const start: u32 = @intCast(self.extras.items.len);
+        if (start + slots.len > self.extras.capacity) try self.growExtras(slots.len);
+        self.extras.appendSliceAssumeCapacity(slots);
+        return start;
+    }
+
+    noinline fn growNodes(self: *Tree) std.mem.Allocator.Error!void {
         @branchHint(.cold);
-        try self.nodes.append(self.arena.allocator(), entry);
+        try self.nodes.ensureUnusedCapacity(self.arena.allocator(), 1);
     }
 
     noinline fn growExtras(self: *Tree, len: usize) std.mem.Allocator.Error!void {
@@ -259,22 +339,44 @@ pub const Tree = struct {
         try self.extras.ensureUnusedCapacity(self.arena.allocator(), len);
     }
 
-    /// Appends a child list and returns its range.
-    pub inline fn addExtra(self: *Tree, children: []const NodeIndex) std.mem.Allocator.Error!IndexRange {
+    /// Appends a child list and returns it.
+    pub inline fn addExtra(
+        self: *Tree,
+        children: []const NodeIndex,
+    ) std.mem.Allocator.Error!NodeList {
+        if (children.len == 0) return .empty;
         const start: u32 = @intCast(self.extras.items.len);
-        if (self.extras.items.len + children.len > self.extras.capacity) {
-            try self.growExtras(children.len);
+        const len = children.len + 1;
+        if (start + len > self.extras.capacity) try self.growExtras(len);
+        const dest = self.extras.addManyAsSliceAssumeCapacity(len);
+        dest[0] = @intCast(children.len);
+        for (dest[1..], children) |*slot, child| slot.* = @backingInt(child);
+        return @fromBackingInt(start);
+    }
+
+    pub inline fn addPaddedExtra(
+        self: *Tree,
+        children: []const NodeIndex,
+    ) std.mem.Allocator.Error!NodeList {
+        const start = self.extras.items.len;
+        const needed = children.len + 5;
+        if (start + needed > self.extras.capacity) try self.growExtras(needed);
+        const dest = self.extras.items.ptr + start;
+        dest[0] = @intCast(children.len);
+        var i: usize = 0;
+        while (true) {
+            dest[i + 1 ..][0..4].* = @bitCast(children.ptr[i..][0..4].*);
+            i += 4;
+            if (i >= children.len) break;
         }
-        const dest = self.extras.addManyAsSliceAssumeCapacity(children.len);
-        switch (children.len) {
-            0 => {},
-            1 => dest[0] = children[0],
-            2 => dest[0..2].* = children[0..2].*,
-            3 => dest[0..3].* = children[0..3].*,
-            4 => dest[0..4].* = children[0..4].*,
-            else => @memcpy(dest, children),
-        }
-        return .{ .start = start, .len = @intCast(children.len) };
+        const is_empty = children.len == 0;
+        self.extras.items.len = if (is_empty) start else start + children.len + 1;
+        return if (is_empty) .empty else @fromBackingInt(@intCast(start));
+    }
+
+    pub inline fn truncate(self: *Tree, list: NodeList, len: usize) void {
+        std.debug.assert(len <= self.extra(list).len);
+        if (list != .empty) self.extras.items[@backingInt(list)] = @intCast(len);
     }
 
     /// A `String` for a range of the source text.
@@ -292,24 +394,24 @@ pub const Tree = struct {
         return self.strings.get(id);
     }
 
-    /// The comments of `node`, the attached ones in source order, then the added ones.
-    pub inline fn commentsOf(self: *const Tree, node: NodeIndex) CommentIterator {
-        return .{ .tree = self, .id = self.comment_index.first(node) };
+    /// The comments of a node, the attached ones in source order, then the added ones.
+    pub inline fn commentsOf(self: *const Tree, index: NodeIndex) CommentIterator {
+        return .{ .tree = self, .id = self.comment_index.first(index) };
     }
 
-    /// Whether `node` has comments.
-    pub inline fn hasComments(self: *const Tree, node: NodeIndex) bool {
-        return self.comment_index.has(node);
+    /// Whether a node has comments.
+    pub inline fn hasComments(self: *const Tree, index: NodeIndex) bool {
+        return self.node(index).head.commented;
     }
 
-    /// Adds `comment` to `node`, after the comments it has.
-    pub fn addComment(self: *Tree, node: NodeIndex, comment: Comment) error{OutOfMemory}!void {
-        try self.comment_index.add(self.arena.allocator(), self.comments.len, node, comment);
+    /// Adds `comment` to a node, after the comments it has.
+    pub fn addComment(self: *Tree, index: NodeIndex, comment: Comment) error{OutOfMemory}!void {
+        try CommentIndex.add(self, index, comment);
     }
 
     /// Gives the comments of `from` to `to`, or drops them when `to` is `.null`.
     pub fn moveComments(self: *Tree, from: NodeIndex, to: NodeIndex) error{OutOfMemory}!void {
-        try self.comment_index.move(self.arena.allocator(), from, to);
+        try CommentIndex.move(self, from, to);
     }
 
     /// The source comments wholly within `range`, in source order.
@@ -347,15 +449,10 @@ pub const Tree = struct {
 };
 
 /// An index into `Tree.nodes`, where `.null` marks an absent child.
-pub const NodeIndex = enum(u32) { null = std.math.maxInt(u32), _ };
+pub const NodeIndex = enum(u32) { null = 0, _ };
 
-/// A child list, as a window into `Tree.extras`.
-pub const IndexRange = struct {
-    start: u32,
-    len: u32,
-
-    pub const empty: IndexRange = .{ .start = 0, .len = 0 };
-};
+/// A child list, read with `Tree.extra()`.
+pub const NodeList = enum(u32) { empty = 0, _ };
 
 /// The `super` keyword.
 pub const Super = struct {};
@@ -390,7 +487,7 @@ pub const ClassType = enum {
 pub const Class = struct {
     type: ClassType,
     /// `decorator`.
-    decorators: IndexRange,
+    decorators: NodeList,
     /// `binding_identifier`. `.null` when anonymous.
     id: NodeIndex,
     /// `ts_type_parameter_declaration`. `.null` when absent.
@@ -400,7 +497,7 @@ pub const Class = struct {
     /// `ts_type_parameter_instantiation`. `.null` when absent.
     super_type_arguments: NodeIndex = .null,
     /// `ts_class_implements`.
-    implements: IndexRange = .empty,
+    implements: NodeList = .empty,
     /// `class_body`.
     body: NodeIndex,
     abstract: bool = false,
@@ -410,7 +507,7 @@ pub const Class = struct {
 /// The `{ ... }` body of a class.
 pub const ClassBody = struct {
     /// `method_definition`, `property_definition`, `static_block`, or `ts_index_signature`.
-    body: IndexRange,
+    body: NodeList,
 };
 
 /// Kind of a `method_definition`.
@@ -445,7 +542,7 @@ pub const Accessibility = enum {
 /// A method, getter, setter, or constructor in a class body.
 pub const MethodDefinition = struct {
     /// `decorator`.
-    decorators: IndexRange,
+    decorators: NodeList,
     /// An identifier name, literal, or `private_identifier`, or any expression when `computed`.
     key: NodeIndex,
     /// `function`.
@@ -462,7 +559,7 @@ pub const MethodDefinition = struct {
 /// A class field, or an auto-accessor declared with `accessor`.
 pub const PropertyDefinition = struct {
     /// `decorator`.
-    decorators: IndexRange,
+    decorators: NodeList,
     /// An identifier name, literal, or `private_identifier`, or any expression when `computed`.
     key: NodeIndex,
     /// `ts_type_annotation`. `.null` when absent.
@@ -485,7 +582,7 @@ pub const PropertyDefinition = struct {
 /// A `static { ... }` block in a class body.
 pub const StaticBlock = struct {
     /// Any statement.
-    body: IndexRange,
+    body: NodeList,
 };
 
 fn OperatorTokens(comptime Operator: type, comptime tokens: []const TokenTag) type {
@@ -708,7 +805,7 @@ pub const VariableKind = enum {
 pub const VariableDeclaration = struct {
     kind: VariableKind,
     /// `variable_declarator`.
-    declarators: IndexRange,
+    declarators: NodeList,
     declare: bool = false,
 };
 
@@ -743,7 +840,7 @@ pub const SwitchStatement = struct {
     /// Any expression.
     discriminant: NodeIndex,
     /// `switch_case`.
-    cases: IndexRange,
+    cases: NodeList,
 };
 
 /// A `for (init; test; update)` loop.
@@ -804,7 +901,7 @@ pub const SwitchCase = struct {
     /// `.null` for `default`.
     @"test": NodeIndex,
     /// Any statement.
-    consequent: IndexRange,
+    consequent: NodeList,
 };
 
 /// A `return` statement.
@@ -1010,9 +1107,9 @@ pub const RegExpLiteral = struct {
 /// A template literal.
 pub const TemplateLiteral = struct {
     /// Always `expressions.len + 1` entries.
-    quasis: IndexRange,
+    quasis: NodeList,
     /// Any expression.
-    expressions: IndexRange,
+    expressions: NodeList,
 };
 
 /// A static text span of a template literal.
@@ -1040,7 +1137,7 @@ pub const PrivateIdentifier = struct {
 pub const BindingIdentifier = struct {
     name: String = .empty,
     /// Only set on parameters.
-    decorators: IndexRange = .empty,
+    decorators: NodeList = .empty,
     /// `ts_type_annotation`. `.null` when absent.
     type_annotation: NodeIndex = .null,
     optional: bool = false,
@@ -1059,7 +1156,7 @@ pub const LabelIdentifier = struct {
 /// A pattern with a default value, such as `x = 0`.
 pub const AssignmentPattern = struct {
     /// Only set on parameters.
-    decorators: IndexRange = .empty,
+    decorators: NodeList = .empty,
     /// Any binding pattern or assignment target.
     left: NodeIndex,
     /// `ts_type_annotation`. `.null` when absent.
@@ -1072,7 +1169,7 @@ pub const AssignmentPattern = struct {
 /// A `...rest` element in a pattern or parameter list.
 pub const BindingRestElement = struct {
     /// Only set on parameters.
-    decorators: IndexRange = .empty,
+    decorators: NodeList = .empty,
     /// Any binding pattern or assignment target.
     argument: NodeIndex,
     /// `ts_type_annotation`. `.null` when absent.
@@ -1083,9 +1180,9 @@ pub const BindingRestElement = struct {
 /// An array destructuring pattern.
 pub const ArrayPattern = struct {
     /// Only set on parameters.
-    decorators: IndexRange = .empty,
+    decorators: NodeList = .empty,
     /// `.null` for holes.
-    elements: IndexRange,
+    elements: NodeList,
     /// `binding_rest_element`. `.null` when absent.
     rest: NodeIndex,
     /// `ts_type_annotation`. `.null` when absent.
@@ -1096,9 +1193,9 @@ pub const ArrayPattern = struct {
 /// An object destructuring pattern.
 pub const ObjectPattern = struct {
     /// Only set on parameters.
-    decorators: IndexRange = .empty,
+    decorators: NodeList = .empty,
     /// `binding_property`.
-    properties: IndexRange,
+    properties: NodeList,
     /// `binding_rest_element`. `.null` when absent.
     rest: NodeIndex,
     /// `ts_type_annotation`. `.null` when absent.
@@ -1119,13 +1216,13 @@ pub const BindingProperty = struct {
 /// An array literal.
 pub const ArrayExpression = struct {
     /// Any expression or `spread_element`, `.null` for holes.
-    elements: IndexRange,
+    elements: NodeList,
 };
 
 /// An object literal.
 pub const ObjectExpression = struct {
     /// `object_property` or `spread_element`.
-    properties: IndexRange,
+    properties: NodeList,
 };
 
 /// A `...argument` spread in an array literal, object literal, or argument
@@ -1164,7 +1261,7 @@ pub const Program = struct {
     /// `.script` or `.module`, `.script` for CommonJS.
     source_type: SourceType,
     /// Any statement or `directive`.
-    body: IndexRange,
+    body: NodeList,
     hashbang: ?Hashbang = null,
 };
 
@@ -1211,13 +1308,13 @@ pub const Function = struct {
 /// The `{ ... }` body of a function.
 pub const FunctionBody = struct {
     /// Any statement or `directive`.
-    body: IndexRange,
+    body: NodeList,
 };
 
 /// A `{ ... }` block statement.
 pub const BlockStatement = struct {
     /// Any statement.
-    body: IndexRange,
+    body: NodeList,
 };
 
 /// The grammar production of a parameter list, which decides whether duplicate names are an error.
@@ -1231,7 +1328,7 @@ pub const FormalParameterKind = enum {
 /// The parameter list of a function or signature.
 pub const FormalParameters = struct {
     /// `formal_parameter`, or `ts_parameter_property` in constructors.
-    items: IndexRange,
+    items: NodeList,
     /// `binding_rest_element`. `.null` when absent.
     rest: NodeIndex,
     kind: FormalParameterKind,
@@ -1267,7 +1364,7 @@ pub const ArrowFunctionExpression = struct {
 /// A comma-separated sequence of expressions.
 pub const SequenceExpression = struct {
     /// Any expression.
-    expressions: IndexRange,
+    expressions: NodeList,
 };
 
 /// A property access such as `a.b`, `a[b]`, or `a?.b`.
@@ -1288,7 +1385,7 @@ pub const CallExpression = struct {
     /// `ts_type_parameter_instantiation`. `.null` when absent.
     type_arguments: NodeIndex = .null,
     /// Any expression or `spread_element`.
-    arguments: IndexRange,
+    arguments: NodeList,
     /// True when this link is written with `?.`.
     optional: bool,
 };
@@ -1316,7 +1413,7 @@ pub const NewExpression = struct {
     /// `ts_type_parameter_instantiation`. `.null` when absent.
     type_arguments: NodeIndex = .null,
     /// Any expression or `spread_element`.
-    arguments: IndexRange,
+    arguments: NodeList,
 };
 
 /// An `await` expression.
@@ -1373,11 +1470,11 @@ pub const ImportExpression = struct {
 pub const ImportDeclaration = struct {
     /// `import_specifier`, `import_default_specifier`, or
     /// `import_namespace_specifier`.
-    specifiers: IndexRange,
+    specifiers: NodeList,
     /// `string_literal`.
     source: NodeIndex,
     /// `import_attribute`.
-    attributes: IndexRange,
+    attributes: NodeList,
     phase: ?ImportPhase,
     import_kind: ImportOrExportKind = .value,
 };
@@ -1416,11 +1513,11 @@ pub const ExportNamedDeclaration = struct {
     /// `.null` for the `export { ... }` form.
     declaration: NodeIndex,
     /// `export_specifier`.
-    specifiers: IndexRange,
+    specifiers: NodeList,
     /// `string_literal`. `.null` when absent.
     source: NodeIndex,
     /// `import_attribute`.
-    attributes: IndexRange,
+    attributes: NodeList,
     /// `.type` for `export type { ... }` and exported types and `declare` declarations.
     export_kind: ImportOrExportKind = .value,
 };
@@ -1438,7 +1535,7 @@ pub const ExportAllDeclaration = struct {
     /// `string_literal`.
     source: NodeIndex,
     /// `import_attribute`.
-    attributes: IndexRange,
+    attributes: NodeList,
     export_kind: ImportOrExportKind = .value,
 };
 
@@ -1551,13 +1648,13 @@ pub const TSTypeParameter = struct {
 /// A `<T, U>` type parameter list.
 pub const TSTypeParameterDeclaration = struct {
     /// `ts_type_parameter`.
-    params: IndexRange,
+    params: NodeList,
 };
 
 /// A `<A, B>` type argument list.
 pub const TSTypeParameterInstantiation = struct {
     /// Any TS type.
-    params: IndexRange,
+    params: NodeList,
 };
 
 /// A literal type, apart from `null` and templates with interpolations.
@@ -1569,9 +1666,9 @@ pub const TSLiteralType = struct {
 /// A template literal type with at least one interpolation.
 pub const TSTemplateLiteralType = struct {
     /// Always `types.len + 1` entries.
-    quasis: IndexRange,
+    quasis: NodeList,
     /// Any TS type.
-    types: IndexRange,
+    types: NodeList,
 };
 
 /// An array type such as `T[]`.
@@ -1591,7 +1688,7 @@ pub const TSIndexedAccessType = struct {
 /// A tuple type such as `[A, B?, ...C[]]`.
 pub const TSTupleType = struct {
     /// Any TS type, `ts_optional_type`, `ts_rest_type`, or `ts_named_tuple_member`.
-    element_types: IndexRange,
+    element_types: NodeList,
 };
 
 /// A labeled tuple element, wrapped in a `ts_rest_type` for `...label: T`.
@@ -1637,13 +1734,13 @@ pub const TSJSDocUnknownType = struct {};
 /// A union type, including the single-member `| B` that a leading `|` makes.
 pub const TSUnionType = struct {
     /// Any TS type.
-    types: IndexRange,
+    types: NodeList,
 };
 
 /// An intersection type such as `A & B`.
 pub const TSIntersectionType = struct {
     /// Any TS type.
-    types: IndexRange,
+    types: NodeList,
 };
 
 /// A conditional type such as `T extends U ? X : Y`.
@@ -1721,7 +1818,7 @@ pub const TSTypePredicate = struct {
 /// An object type literal such as `{ a: T }`.
 pub const TSTypeLiteral = struct {
     /// Property, method, call, construct, or index signatures.
-    members: IndexRange,
+    members: NodeList,
 };
 
 /// A mapped type modifier, `.true` when bare and `.plus` or `.minus` with a sign.
@@ -1807,7 +1904,7 @@ pub const TSConstructSignatureDeclaration = struct {
 /// An index signature such as `[key: K]: V`.
 pub const TSIndexSignature = struct {
     /// `binding_identifier`, each with its own type annotation.
-    parameters: IndexRange,
+    parameters: NodeList,
     /// `ts_type_annotation`.
     type_annotation: NodeIndex,
     readonly: bool = false,
@@ -1832,7 +1929,7 @@ pub const TSInterfaceDeclaration = struct {
     /// `ts_type_parameter_declaration`. `.null` when absent.
     type_parameters: NodeIndex = .null,
     /// `ts_interface_heritage`.
-    extends: IndexRange = .empty,
+    extends: NodeList = .empty,
     /// `ts_interface_body`.
     body: NodeIndex,
     declare: bool = false,
@@ -1841,7 +1938,7 @@ pub const TSInterfaceDeclaration = struct {
 /// The `{ ... }` body of an interface.
 pub const TSInterfaceBody = struct {
     /// Property, method, call, construct, or index signatures.
-    body: IndexRange,
+    body: NodeList,
 };
 
 /// An entry of an interface `extends` clause.
@@ -1873,7 +1970,7 @@ pub const TSEnumDeclaration = struct {
 /// The `{ ... }` body of an enum.
 pub const TSEnumBody = struct {
     /// `ts_enum_member`.
-    members: IndexRange,
+    members: NodeList,
 };
 
 /// A member of an enum.
@@ -1900,7 +1997,7 @@ pub const TSModuleDeclaration = struct {
     /// `binding_identifier`, `string_literal`, or `ts_qualified_name`.
     id: NodeIndex,
     /// `import_attribute`.
-    attributes: IndexRange = .empty,
+    attributes: NodeList = .empty,
     /// `ts_module_block`. `.null` for a body-less `declare module "m";`.
     body: NodeIndex = .null,
     kind: TSModuleDeclarationKind,
@@ -1910,7 +2007,7 @@ pub const TSModuleDeclaration = struct {
 /// The body of a `namespace`, `module`, or `global` declaration.
 pub const TSModuleBlock = struct {
     /// Any statement.
-    body: IndexRange,
+    body: NodeList,
 };
 
 /// A `global { ... }` augmentation, usually written as `declare global`.
@@ -1926,7 +2023,7 @@ pub const TSGlobalDeclaration = struct {
 /// A constructor parameter with a modifier, which also declares a class field.
 pub const TSParameterProperty = struct {
     /// `decorator`.
-    decorators: IndexRange,
+    decorators: NodeList,
     /// `binding_identifier` or `assignment_pattern`.
     parameter: NodeIndex,
     override: bool = false,
@@ -2010,7 +2107,7 @@ pub const JSXElement = struct {
     /// `jsx_opening_element`.
     opening_element: NodeIndex,
     /// `jsx_text`, `jsx_expression_container`, `jsx_spread_child`, or an element or fragment.
-    children: IndexRange,
+    children: NodeList,
     /// `jsx_closing_element`. `.null` when self-closing.
     closing_element: NodeIndex,
 };
@@ -2022,7 +2119,7 @@ pub const JSXOpeningElement = struct {
     /// `ts_type_parameter_instantiation`. `.null` when absent.
     type_arguments: NodeIndex = .null,
     /// `jsx_attribute` or `jsx_spread_attribute`.
-    attributes: IndexRange,
+    attributes: NodeList,
     self_closing: bool,
 };
 
@@ -2037,7 +2134,7 @@ pub const JSXFragment = struct {
     /// `jsx_opening_fragment`.
     opening_fragment: NodeIndex,
     /// `jsx_text`, `jsx_expression_container`, `jsx_spread_child`, or an element or fragment.
-    children: IndexRange,
+    children: NodeList,
     /// `jsx_closing_fragment`.
     closing_fragment: NodeIndex,
 };
@@ -2110,7 +2207,7 @@ pub const JSXSpreadChild = struct {
 pub const Dialect = struct {
     kind: @import("dialect.zig").Kind,
     /// In the order of its shape's fields, `.null` for an absent one.
-    children: IndexRange,
+    children: NodeList,
     /// The text of a text node.
     text: String = .empty,
 };
@@ -2510,24 +2607,14 @@ pub const NodeData = union(enum) {
 
     const type_context_set = std.EnumSet(NodeTag).initMany(&type_context_tags);
 
-    pub fn isTypeContext(self: NodeData) bool {
-        return type_context_set.contains(self);
+    pub fn isTypeContext(node_tag: NodeTag) bool {
+        return type_context_set.contains(node_tag);
     }
 };
 
 /// The kind of a node, the active tag of its `NodeData`.
 pub const NodeTag = std.meta.Tag(NodeData);
 
-pub const Node = struct {
-    data: NodeData,
-    span: Span,
-};
-
-pub const NodeList = std.MultiArrayList(Node);
-
-comptime {
-    std.debug.assert(@sizeOf(NodeData) == 44);
-    std.debug.assert(@sizeOf(Node) == 52);
-    std.debug.assert(@sizeOf(Class) == 40);
-    std.debug.assert(@sizeOf(PropertyDefinition) == 32);
+pub fn Fields(comptime node_tag: NodeTag) type {
+    return @FieldType(NodeData, @tagName(node_tag));
 }

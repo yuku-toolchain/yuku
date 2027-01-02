@@ -22,20 +22,13 @@ pub const Ctx = struct {
         self: *Ctx,
         comptime tag: ast.NodeTag,
         index: ast.NodeIndex,
-        data: ast.NodeData,
+        fields: ast.Fields(tag),
     ) Allocator.Error!void {
-        self.path.push(index);
-        try self.scope.enter(tag, index, self.path.parent() orelse .null, data);
+        try self.scope.enter(tag, index, self.path.parent() orelse .null, fields);
     }
 
-    pub inline fn exit(
-        self: *Ctx,
-        comptime tag: ast.NodeTag,
-        index: ast.NodeIndex,
-        _: ast.NodeData,
-    ) void {
+    pub inline fn exit(self: *Ctx, comptime tag: ast.NodeTag, index: ast.NodeIndex) void {
         self.scope.exit(tag, index);
-        self.path.pop();
     }
 };
 

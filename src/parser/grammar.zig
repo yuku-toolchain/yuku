@@ -8,7 +8,7 @@ const object = @import("syntax/object.zig");
 const expressions = @import("syntax/expressions.zig");
 
 pub const Bracketed = struct {
-    elements: ast.IndexRange,
+    elements: ast.NodeList,
     start: u32,
     end: u32,
     has_trailing_comma: bool,
@@ -117,12 +117,13 @@ pub fn parseBracketed(parser: *Parser, comptime kind: BracketKind) Error!?Bracke
 }
 
 pub fn reportCoverInitializedNames(parser: *Parser) Error!void {
-    for (parser.tree.nodes.items(.data), 0..) |data, i| {
-        if (data != .object_property) continue;
-        const prop = data.object_property;
+    for (1..parser.tree.nodes.items.len) |i| {
+        const index: ast.NodeIndex = @fromBackingInt(@intCast(i));
+        if (parser.tree.tag(index) != .object_property) continue;
+        const prop = parser.tree.get(.object_property, index);
         if (!prop.shorthand or !isCoverInitializedName(parser, prop.value)) continue;
         try parser.report(
-            parser.tree.span(@fromBackingInt(@intCast(i))),
+            parser.tree.span(index),
             "An '=' can only follow a property name when the containing object literal is" ++
                 " part of a destructuring pattern",
             .{ .help = "Use ':' to give the property a value, or destructure into the object" },
@@ -131,8 +132,8 @@ pub fn reportCoverInitializedNames(parser: *Parser) Error!void {
 }
 
 inline fn isCoverInitializedName(parser: *Parser, node: ast.NodeIndex) bool {
-    const data = parser.tree.data(node);
-    return data == .assignment_expression and data.assignment_expression.operator == .assign;
+    return parser.tree.tag(node) == .assignment_expression and
+        parser.tree.get(.assignment_expression, node).operator == .assign;
 }
 
 fn isFollowedByComma(parser: *Parser, node: ast.NodeIndex) bool {
@@ -167,7 +168,7 @@ pub fn expressionToPattern(
 
     switch (data) {
         .identifier_reference => |id| if (context == .binding) {
-            parser.tree.setData(expr, .{ .binding_identifier = .{ .name = id.name } });
+            try parser.tree.setData(expr, .binding_identifier, .{ .name = id.name });
         },
 
         .assignment_expression => |assign| {
@@ -177,34 +178,32 @@ pub fn expressionToPattern(
                 .{ .help = "Replace the operator with '='" },
             );
             try expressionToPattern(parser, assign.left, context);
-            parser.tree.setData(expr, .{ .assignment_pattern = .{
+            try parser.tree.setData(expr, .assignment_pattern, .{
                 .left = assign.left,
                 .right = assign.right,
-            } });
+            });
         },
 
         .array_expression => |literal| {
             const span = parser.tree.span(expr);
             const pattern = try arrayToPattern(parser, literal.elements, span, context);
-            parser.tree.setData(expr, .{ .array_pattern = pattern });
+            try parser.tree.setData(expr, .array_pattern, pattern);
         },
 
         .object_expression => |literal| {
             const span = parser.tree.span(expr);
             const pattern = try objectToPattern(parser, literal.properties, span, context);
-            parser.tree.setData(expr, .{ .object_pattern = pattern });
+            try parser.tree.setData(expr, .object_pattern, pattern);
         },
 
         .spread_element => |spread| {
             try expressionToPattern(parser, spread.argument, context);
-            if (parser.tree.data(spread.argument) == .assignment_pattern) try parser.report(
+            if (parser.tree.tag(spread.argument) == .assignment_pattern) try parser.report(
                 parser.tree.span(expr),
                 "A rest element cannot have an initializer",
                 .{ .help = "Remove the initializer" },
             );
-            parser.tree.setData(expr, .{
-                .binding_rest_element = .{ .argument = spread.argument },
-            });
+            try parser.tree.setData(expr, .binding_rest_element, .{ .argument = spread.argument });
         },
 
         .chain_expression => try parser.report(
@@ -267,8 +266,7 @@ pub fn expressionToPattern(
 
             // assignment targets drop outer parens regardless of `preserve_parens`
             parser.state.stripped_paren = expr;
-            parser.tree.setData(expr, parser.tree.data(paren.expression));
-            parser.tree.setSpan(expr, parser.tree.span(paren.expression));
+            parser.tree.copyNode(expr, paren.expression);
         },
 
         .binding_identifier => {},
@@ -314,18 +312,20 @@ pub fn expressionToPattern(
 
 pub fn arrayToPattern(
     parser: *Parser,
-    elements: ast.IndexRange,
+    elements: ast.NodeList,
     literal_span: ast.Span,
     comptime context: PatternContext,
 ) Error!ast.ArrayPattern {
-    for (parser.tree.extra(elements), 0..) |element, i| {
+    const items = parser.tree.extra(elements);
+    for (items, 0..) |element, i| {
         if (element == .null) continue;
-        if (parser.tree.data(element) != .spread_element) {
+        if (parser.tree.tag(element) != .spread_element) {
             try expressionToPattern(parser, element, context);
             continue;
         }
-        try restToPattern(parser, literal_span, element, i == elements.len - 1, context);
-        return .{ .elements = .{ .start = elements.start, .len = @intCast(i) }, .rest = element };
+        try restToPattern(parser, literal_span, element, i == items.len - 1, context);
+        parser.tree.truncate(elements, i);
+        return .{ .elements = elements, .rest = element };
     }
     return .{ .elements = elements, .rest = .null };
 }
@@ -355,18 +355,19 @@ fn restToPattern(
 
 pub fn objectToPattern(
     parser: *Parser,
-    properties: ast.IndexRange,
+    properties: ast.NodeList,
     literal_span: ast.Span,
     comptime context: PatternContext,
 ) Error!ast.ObjectPattern {
-    for (parser.tree.extra(properties), 0..) |property, i| {
+    const items = parser.tree.extra(properties);
+    for (items, 0..) |property, i| {
         const data = parser.tree.data(property);
 
         if (data == .spread_element) {
-            try restToPattern(parser, literal_span, property, i == properties.len - 1, context);
+            try restToPattern(parser, literal_span, property, i == items.len - 1, context);
 
             // BindingRestProperty only allows a BindingIdentifier
-            const argument = parser.tree.data(property).binding_rest_element.argument;
+            const argument = parser.tree.get(.binding_rest_element, property).argument;
             switch (parser.tree.data(argument)) {
                 .array_pattern, .object_pattern => try parser.report(
                     parser.tree.span(argument),
@@ -376,10 +377,8 @@ pub fn objectToPattern(
                 else => {},
             }
 
-            return .{
-                .properties = .{ .start = properties.start, .len = @intCast(i) },
-                .rest = property,
-            };
+            parser.tree.truncate(properties, i);
+            return .{ .properties = properties, .rest = property };
         }
 
         if (data != .object_property) {
@@ -410,12 +409,12 @@ pub fn objectToPattern(
         }
         try expressionToPattern(parser, prop.value, context);
 
-        parser.tree.setData(property, .{ .binding_property = .{
+        try parser.tree.setData(property, .binding_property, .{
             .key = prop.key,
             .value = prop.value,
             .shorthand = prop.shorthand,
             .computed = prop.computed,
-        } });
+        });
     }
 
     return .{ .properties = properties, .rest = .null };

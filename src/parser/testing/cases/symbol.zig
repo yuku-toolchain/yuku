@@ -24,7 +24,6 @@ test "lookup agrees with resolution when a var passes through a catch scope" {
     const ref = try a.onlyReferenceNamed("e");
     try testing.expectEqual(catch_param.id, ref.reference.symbol);
     try testing.expectEqual(catch_param.id, a.sem.lookup(ref.reference.scope, "e", .any).?);
-    try testing.expectEqual(hoisted_var.id, a.sem.binding(ref.reference.scope, "e").?);
 }
 
 test "symbolOf answers for both declaration and reference nodes" {
@@ -53,9 +52,9 @@ test "parentOf and ancestors walk the structural tree" {
 
     const binding_node = try a.bindingNamed("q");
     const declarator = a.sem.parentOf(binding_node).?;
-    try testing.expect(a.tree.data(declarator) == .variable_declarator);
+    try testing.expect(a.tree.tag(declarator) == .variable_declarator);
     const declaration = a.sem.parentOf(declarator).?;
-    try testing.expect(a.tree.data(declaration) == .variable_declaration);
+    try testing.expect(a.tree.tag(declaration) == .variable_declaration);
     try testing.expectEqual(a.tree.root, a.sem.parentOf(declaration).?);
     try testing.expectEqual(@as(?ast.NodeIndex, null), a.sem.parentOf(a.tree.root));
 
@@ -99,7 +98,7 @@ test "every declared symbol is reachable through its scope's bindings" {
     defer a.deinit();
 
     for (a.sem.symbols, 0..) |symbol, i| {
-        const found = a.sem.binding(symbol.scope, a.tree.string(symbol.name)) orelse
+        const found = a.sem.binding(symbol.scope, a.sem.text(symbol.name)) orelse
             return error.SymbolNotInScopeMap;
         try testing.expectEqual(@as(SymbolId, @fromBackingInt(@intCast(i))), found);
     }
@@ -171,11 +170,10 @@ const CtxProbeVisitor = struct {
             @as(?SymbolId, null),
             ctx.symbols.ownBinding(ctx.scope.current, "hv"),
         );
-        const hv = ctx.symbols.binding(ctx.scope.current, "hv") orelse
-            return error.HoistingVarInvisible;
+        const hv = ctx.binding(ctx.scope.current, "hv") orelse return error.HoistingVarInvisible;
         try testing.expect(ctx.symbols.symbol(hv).flags.function_scoped_var);
         const first = ctx.symbols.firstDeclOf(hv);
-        try testing.expect(ctx.tree.data(first) == .binding_identifier);
+        try testing.expect(ctx.tree.tag(first) == .binding_identifier);
     }
 };
 

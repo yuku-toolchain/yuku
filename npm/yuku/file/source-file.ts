@@ -1,6 +1,7 @@
 import { slotOf, walk } from "../ast/walk";
 import type { Core, Dialect } from "../core/core";
-import { decode, type Decoded, type EncodedNodes, type Semantic } from "../core/decode";
+import type { ScopeRows } from "../core/decode";
+import { Decoded, type DecodeOptions } from "../core/decoded";
 import { encode } from "../core/encode";
 import { isTs, parseFlags, shippedCore, sourceText, treeFlags } from "../core/read";
 import type {
@@ -97,10 +98,12 @@ export class SourceFile {
   /** @internal */
   readonly _core: Core;
   private readonly flags: number;
+  private readonly attachComments: boolean;
   private syntax: Decoded;
   private analyzed: Decoded;
   private model: Model | null = null;
   private lines: number[] | null = null;
+  private parents: Map<Node, Node> | null = null;
   private solo: Project | null = null;
   /** @internal */
   readonly _dialect: Dialect | null;
@@ -117,33 +120,34 @@ export class SourceFile {
     this.lang = lang;
     this.sourceType = sourceType;
     this.flags = flags;
+    this.attachComments = options.attachComments === true;
     this._dialect = dialect;
     const entry = project !== null || options.analyze === true ? "analyze" : "parse";
-    const buffer = backend.run(entry, text, flags, 0);
-    this.syntax = decode(buffer, text, this.path, undefined, dialect);
+    const bytes = backend.run(entry, text, flags, 0);
+    this.syntax = new Decoded(bytes, this.decodeOptions);
     this.analyzed = this.syntax;
     if (malformed >= 0) {
       const span = { start: malformed, end: malformed + 1 };
       const help = "Save the file as UTF-8";
       const diagnostic = diagnosticAt(this, span, "Invalid UTF-8 sequence", { help });
-      this.syntax.diagnostics().unshift(diagnostic);
+      this.syntax.diagnostics.unshift(diagnostic);
     }
   }
 
   get program(): Program {
-    return this.syntax.program();
+    return this.syntax.program;
   }
   /** Every comment, in source order. */
   get comments(): readonly Comment[] {
-    return this.syntax.comments();
+    return this.syntax.comments;
   }
   get tokens(): TokenList {
-    const tokens = this.syntax.tokens();
+    const { tokens } = this.syntax;
     if (tokens === null) throw new Error("parse with `tokens: true` to read the tokens");
     return tokens;
   }
   get diagnostics(): readonly Diagnostic[] {
-    return this.syntax.diagnostics();
+    return this.syntax.diagnostics;
   }
 
   /** Every scope, indexed by id. The first is the global scope. */
@@ -195,20 +199,22 @@ export class SourceFile {
 
   /** The binding a node declares or refers to. */
   bindingOf(node: Node): Binding | null {
+    const model = this._model;
     const index = this.analyzed.indexOf(node);
     if (index === undefined) return null;
-    return this._model.declarationAt(index) ?? this._model.referenceAt(index)?.binding ?? null;
+    return model.declarationAt(index) ?? model.referenceAt(index)?.binding ?? null;
   }
   referenceOf(node: Node): Reference | null {
+    const model = this._model;
     const index = this.analyzed.indexOf(node);
-    return index === undefined ? null : this._model.referenceAt(index);
+    return index === undefined ? null : model.referenceAt(index);
   }
   /** The scope a node creates, or the innermost one around it. */
   scopeOf(node: Node): Scope {
     const model = this._model;
     for (let current: Node | null = node; current !== null; current = this.parentOf(current)) {
       const index = this.analyzed.indexOf(current);
-      if (index !== undefined) return model.scopes[model.semantic.nodeScope(index)]!;
+      if (index !== undefined) return model.scopes[model.semantic.nodeScopes[index]!]!;
     }
     return model.rootScope;
   }
@@ -218,8 +224,8 @@ export class SourceFile {
     if (index === undefined) throw new TypeError("capturesOf: the function is not from this file");
     const model = this._model;
     const { scope, symbol, reference } = model.semantic;
-    const functionScope = model.semantic.nodeScope(index);
-    if (scope.kind(functionScope) !== "function" || scope.nodeIndex(functionScope) !== index) {
+    const functionScope = model.semantic.nodeScopes[index]!;
+    if (scope.kind(functionScope) !== "function" || scope.node(functionScope) !== index) {
       throw new TypeError("capturesOf: the node does not create a function scope");
     }
     const captures = new Map<
@@ -227,29 +233,24 @@ export class SourceFile {
       { binding: Binding; references: Reference[]; isWritten: boolean }
     >();
     for (let i = 0; i < reference.count; i++) {
-      const target = reference.symbolId(i);
-      if (target === null || reference.inTypePosition(i)) continue;
-      if (!within(scope, reference.scopeId(i), functionScope)) continue;
-      if (within(scope, symbol.scopeId(target), functionScope)) continue;
+      const target = reference.symbol(i);
+      if (target === null || reference.typePosition(i)) continue;
+      if (!within(scope, reference.scope(i), functionScope)) continue;
+      if (within(scope, symbol.scope(target), functionScope)) continue;
       let capture = captures.get(target);
       if (capture === undefined) {
         capture = { binding: model.bindings[target]!, references: [], isWritten: false };
         captures.set(target, capture);
       }
       capture.references.push(model.references[i]!);
-      if (reference.isWrite(i)) capture.isWritten = true;
+      if (reference.write(i)) capture.isWritten = true;
     }
     return [...captures.values()];
   }
 
   parentOf(node: Node): Node | null {
-    const index = this.analyzed.indexOf(node);
-    if (index !== undefined) {
-      const parent = this.analyzed.parentIndex(index);
-      if (parent < 0) return null;
-      const candidate = this.analyzed.nodeOf(parent);
-      if (slotOf(candidate, node) !== null) return candidate;
-    }
+    const known = (this.parents ??= parentsOf(this.program)).get(node);
+    if (known !== undefined && slotOf(known, node) !== null) return known;
     let found: Node | null = null;
     walk(this.program, {
       enter(current, ctx) {
@@ -294,30 +295,41 @@ export class SourceFile {
 
   /** Builds the semantic model again for the program as it is now, on its own nodes. */
   reanalyze(): void {
-    const tree = encode(this.program, isTs(this.lang), true, this._dialect);
+    const objects: Node[] = [];
+    const tree = encode(this.program, isTs(this.lang), objects, this._dialect);
     const flags = treeFlags(this.lang, this.sourceType);
-    const buffer = this._core.backend().runTree("analyzeTree", tree, "", flags, 0);
-    this.analyzed = decode(buffer, "", this.path, tree as EncodedNodes, this._dialect);
+    const bytes = this._core.backend().runTree("analyzeTree", tree, "", flags, 0);
+    this.analyzed = new Decoded(bytes, { ...this.decodeOptions, source: "" }, objects);
     this.model = null;
+    this.parents = null;
     (this.project ?? this.solo)?._invalidate();
   }
 
+  private get decodeOptions(): DecodeOptions {
+    return {
+      source: this.source,
+      path: this.path,
+      isTs: isTs(this.lang),
+      attachComments: this.attachComments,
+      dialect: this._dialect,
+    };
+  }
   /** @internal */
-  _printSource(options: number): ArrayBuffer | null {
-    if (!this.syntax.untouched() || !isWellFormed(this.source)) return null;
+  _printSource(options: number): Uint8Array | null {
+    if (!this.syntax.untouched || !isWellFormed(this.source)) return null;
     return this._core.backend().run("printSource", this.source, this.flags, options);
   }
 
   /** @internal */
   get _model(): Model {
     if (this.model !== null) return this.model;
-    const semantic = this.analyzed.semantic();
+    const { semantic } = this.analyzed;
     if (semantic === null) {
       throw new Error(
         "parse with `analyze: true`, or call `reanalyze()`, to read the semantic model",
       );
     }
-    return (this.model = new Model(this, semantic));
+    return (this.model = new Model(this, this.analyzed, semantic));
   }
 
   /** @internal */
@@ -331,8 +343,18 @@ function isWellFormed(text: string): boolean {
   return isWellFormed === undefined ? !/\p{Cs}/u.test(text) : isWellFormed.call(text);
 }
 
-function within(scope: Semantic["scope"], id: number | null, ancestor: number): boolean {
-  while (id !== null && id !== ancestor) id = scope.parentId(id);
+function parentsOf(program: Program): Map<Node, Node> {
+  const parents = new Map<Node, Node>();
+  walk(program, {
+    enter(node, { parent }) {
+      if (parent !== null) parents.set(node, parent);
+    },
+  });
+  return parents;
+}
+
+function within(scope: ScopeRows, id: number | null, ancestor: number): boolean {
+  while (id !== null && id !== ancestor) id = scope.parent(id);
   return id !== null;
 }
 

@@ -12,15 +12,15 @@ pub fn parseStringLiteral(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
 
     const value_span: ast.Span = .{ .start = token.span.start + 1, .end = token.span.end - 1 };
-    return try parser.tree.addNode(.{ .string_literal = .{
+    return try parser.tree.addNode(.string_literal, .{
         .value = try parser.stringValue(token, value_span),
         .raw = parser.tree.sourceSlice(token.span.start, token.span.end),
-    } }, token.span);
+    }, token.span);
 }
 
 pub fn parseBooleanLiteral(parser: *Parser) Error!?ast.NodeIndex {
     std.debug.assert(parser.at(.true) or parser.at(.false));
-    return parser.leaf(.{ .boolean_literal = .{ .value = parser.at(.true) } });
+    return parser.leaf(.boolean_literal, .{ .value = parser.at(.true) });
 }
 
 pub fn parseNumericLiteral(parser: *Parser) Error!?ast.NodeIndex {
@@ -29,15 +29,15 @@ pub fn parseNumericLiteral(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advance() orelse return null;
 
     if (token.tag == .bigint_literal) {
-        return try parser.tree.addNode(.{ .bigint_literal = .{
+        return try parser.tree.addNode(.bigint_literal, .{
             .raw = parser.tree.sourceSlice(token.span.start, token.span.end - 1),
-        } }, token.span);
+        }, token.span);
     }
 
-    return try parser.tree.addNode(.{ .numeric_literal = .{
+    return try parser.tree.addNode(.numeric_literal, .{
         .kind = ast.NumericLiteral.Kind.fromToken(token.tag),
         .raw = parser.tree.sourceSlice(token.span.start, token.span.end),
-    } }, token.span);
+    }, token.span);
 }
 
 pub fn parseRegExpLiteral(parser: *Parser) Error!?ast.NodeIndex {
@@ -56,10 +56,10 @@ pub fn parseRegExpLiteral(parser: *Parser) Error!?ast.NodeIndex {
     const flags_start = regex.span.end - @as(u32, @intCast(regex.flags.len));
     try checkRegExpFlags(parser, flags_start, regex.flags);
 
-    return try parser.tree.addNode(.{ .regexp_literal = .{
+    return try parser.tree.addNode(.regexp_literal, .{
         .pattern = parser.tree.sourceSlice(pattern_start, pattern_end),
         .flags = parser.tree.sourceSlice(flags_start, regex.span.end),
-    } }, regex.span);
+    }, regex.span);
 }
 
 fn checkRegExpFlags(parser: *Parser, flags_start: u32, flags: []const u8) Error!void {
@@ -111,23 +111,24 @@ pub fn parseNoSubstitutionTemplate(parser: *Parser, tagged: bool) Error!?ast.Nod
     const element = try addTemplateElement(parser, token, true, tagged);
     try parser.advance() orelse return null;
 
-    return try parser.tree.addNode(.{ .template_literal = .{
+    return try parser.tree.addNode(.template_literal, .{
         .quasis = try parser.tree.addExtra(&.{element}),
         .expressions = .empty,
-    } }, token.span);
+    }, token.span);
 }
 
 pub fn parseTemplateLiteral(parser: *Parser, tagged: bool) Error!?ast.NodeIndex {
     const start = parser.current_token.span.start;
     const parts = try parseTemplateParts(parser, tagged, expressions.parseFull) orelse return null;
-    return try parser.finish(start, .{
-        .template_literal = .{ .quasis = parts.quasis, .expressions = parts.substitutions },
+    return try parser.finish(start, .template_literal, .{
+        .quasis = parts.quasis,
+        .expressions = parts.substitutions,
     });
 }
 
 pub const TemplateParts = struct {
-    quasis: ast.IndexRange,
-    substitutions: ast.IndexRange,
+    quasis: ast.NodeList,
+    substitutions: ast.NodeList,
 };
 
 pub fn parseTemplateParts(
@@ -197,12 +198,12 @@ inline fn addTemplateElement(
     else
         try parser.stringValue(token, span);
 
-    return parser.tree.addNode(.{ .template_element = .{
+    return parser.tree.addNode(.template_element, .{
         .cooked = cooked,
         .raw = parser.tree.sourceSlice(span.start, span.end),
         .tail = tail,
         .is_cooked_undefined = is_cooked_undefined,
-    } }, span);
+    }, span);
 }
 
 pub inline fn parseIdentifier(parser: *Parser) Error!?ast.NodeIndex {
@@ -210,8 +211,8 @@ pub inline fn parseIdentifier(parser: *Parser) Error!?ast.NodeIndex {
     try validateIdentifier(parser, "an identifier", token);
     try parser.advanceWithoutEscapeCheck() orelse return null;
 
-    return try parser.tree.addNode(.{
-        .identifier_reference = .{ .name = try parser.identifierName(token) },
+    return try parser.tree.addNode(.identifier_reference, .{
+        .name = try parser.identifierName(token),
     }, token.span);
 }
 
@@ -221,7 +222,8 @@ pub inline fn parseBindingIdentifier(parser: *Parser) Error!?ast.NodeIndex {
     try parser.advanceWithoutEscapeCheck() orelse return null;
 
     return try parser.tree.addNode(
-        .{ .binding_identifier = .{ .name = try parser.identifierName(token) } },
+        .binding_identifier,
+        .{ .name = try parser.identifierName(token) },
         token.span,
     );
 }
@@ -231,8 +233,8 @@ pub inline fn parsePrivateIdentifier(parser: *Parser) Error!?ast.NodeIndex {
     const token = parser.current_token;
     try parser.advance() orelse return null;
 
-    return try parser.tree.addNode(.{
-        .private_identifier = .{ .name = try parser.identifierName(token) },
+    return try parser.tree.addNode(.private_identifier, .{
+        .name = try parser.identifierName(token),
     }, token.span);
 }
 
@@ -248,7 +250,8 @@ pub fn parseIdentifierName(parser: *Parser) Error!?ast.NodeIndex {
 pub inline fn addIdentifierName(parser: *Parser, token: Token) Error!ast.NodeIndex {
     std.debug.assert(token.tag.isIdentifierLike());
     return parser.tree.addNode(
-        .{ .identifier_name = .{ .name = try parser.identifierName(token) } },
+        .identifier_name,
+        .{ .name = try parser.identifierName(token) },
         token.span,
     );
 }
@@ -258,8 +261,8 @@ pub fn parseLabelIdentifier(parser: *Parser) Error!?ast.NodeIndex {
     try validateIdentifier(parser, "a label", token);
     try parser.advance() orelse return null;
 
-    return try parser.tree.addNode(.{
-        .label_identifier = .{ .name = try parser.identifierName(token) },
+    return try parser.tree.addNode(.label_identifier, .{
+        .name = try parser.identifierName(token),
     }, token.span);
 }
 

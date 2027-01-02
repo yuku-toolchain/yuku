@@ -33,10 +33,10 @@ pub fn walk(
     var path_buffer: [walk_depth_max]ast.NodeIndex = undefined;
     if (comptime @hasField(C, "path")) ctx.path.items = &path_buffer;
     defer if (comptime @hasField(C, "path")) {
-        ctx.path.items = &.{};
+        ctx.path = .{};
     };
 
-    var walker: Walker(C, V, options) = .init(visitor, ctx);
+    var walker: Walker(C, V, options) = .{ .visitor = visitor };
     if (walker.node(ctx, ctx.tree.root, 0) == .fail) return error.OutOfMemory;
 }
 
@@ -50,32 +50,20 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
 
     return struct {
         visitor: *V,
-        // a const tree stays put during the walk, so its arrays are read once
-        nodes: if (mutates) void else []const ast.NodeData,
-        extras: if (mutates) void else []const ast.NodeIndex,
         muting: Action = .proceed,
         muted: u32 = 0,
 
         const Self = @This();
 
-        fn init(visitor: *V, ctx: *C) Self {
-            if (comptime mutates) return .{ .visitor = visitor, .nodes = {}, .extras = {} };
-            return .{
-                .visitor = visitor,
-                .nodes = ctx.tree.nodes.items(.data),
-                .extras = ctx.tree.extras.items,
-            };
-        }
-
-        inline fn dataOf(self: *const Self, ctx: *C, index: ast.NodeIndex) ast.NodeData {
-            if (comptime mutates) return ctx.tree.data(index);
-            return self.nodes[@backingInt(index)];
-        }
-
         inline fn node(self: *Self, ctx: *C, index: ast.NodeIndex, depth: u32) Step {
             std.debug.assert(index != .null);
             if (depth == walk_depth_max) return self.deep(ctx, index);
-            return visits[@backingInt(self.dataOf(ctx, index))](self, ctx, index, depth);
+            const tag = ctx.tree.tag(index);
+            if (tag == .identifier_reference) {
+                const visit = comptime visitOf(.identifier_reference);
+                return @call(.never_inline, visit, .{ self, ctx, index, depth });
+            }
+            return visits[@backingInt(tag)](self, ctx, index, depth);
         }
 
         // one function per tag, so every hook sees the tag as known
@@ -90,81 +78,66 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
             return struct {
                 fn visit(self: *Self, ctx: *C, index: ast.NodeIndex, depth: u32) Step {
                     @setEvalBranchQuota(100_000);
-                    const data = tagged(tag, self.dataOf(ctx, index));
-                    const action = self.enter(ctx, tag, data, index) catch return .fail;
+                    const fields = ctx.tree.get(tag, index);
+                    const action = self.enter(ctx, tag, fields, index, depth) catch return .fail;
                     if (comptime mutates) {
-                        const current = ctx.tree.data(index);
-                        if (current != tag) {
+                        if (ctx.tree.tag(index) != tag) {
                             @branchHint(.cold);
                             return self.finishAny(ctx, action, index, depth);
                         }
-                        return self.finish(ctx, tag, current, action, index, depth);
+                        return self.finish(ctx, tag, ctx.tree.get(tag, index), action, index, depth);
                     }
-                    return self.finish(ctx, tag, data, action, index, depth);
+                    return self.finish(ctx, tag, fields, action, index, depth);
                 }
             }.visit;
-        }
-
-        inline fn tagged(comptime tag: Tag, data: ast.NodeData) ast.NodeData {
-            return @unionInit(ast.NodeData, @tagName(tag), @field(data, @tagName(tag)));
         }
 
         inline fn finish(
             self: *Self,
             ctx: *C,
             comptime tag: Tag,
-            data: ast.NodeData,
+            fields: ast.Fields(tag),
             action: Action,
             index: ast.NodeIndex,
             depth: u32,
         ) Step {
             var result: Step = .proceed;
             if (action == .proceed) {
-                // a mutable walk calls `fields` from two places, which would outline it
                 const modifier: std.builtin.CallModifier = if (mutates) .always_inline else .auto;
-                const payload = @field(data, @tagName(tag));
-                result = @call(modifier, fields, .{ self, ctx, payload, depth + 1 });
+                result = @call(modifier, children, .{ self, ctx, fields, depth + 1 });
                 if (result == .fail) return .fail;
             }
-            self.exit(ctx, tag, data, index);
+            self.exit(ctx, tag, fields, index, depth);
             return if (action == .stop) .stop else result;
         }
 
         fn finishAny(self: *Self, ctx: *C, action: Action, index: ast.NodeIndex, depth: u32) Step {
             @setEvalBranchQuota(100_000);
-            const data = ctx.tree.data(index);
-            switch (data) {
-                inline else => |_, tag| return self.finish(ctx, tag, data, action, index, depth),
+            switch (ctx.tree.data(index)) {
+                inline else => |fields, tag| {
+                    return self.finish(ctx, tag, fields, action, index, depth);
+                },
             }
         }
 
-        fn fields(self: *Self, ctx: *C, payload: anytype, depth: u32) Step {
-            const T = @TypeOf(payload);
-            if (@typeInfo(T) != .@"struct") return .proceed;
-            const info = @typeInfo(T).@"struct";
+        fn children(self: *Self, ctx: *C, fields: anytype, depth: u32) Step {
+            const info = @typeInfo(@TypeOf(fields)).@"struct";
             inline for (info.field_names, info.field_types) |name, Field| {
                 if (Field == ast.NodeIndex) {
-                    const child = @field(payload, name);
+                    const child = @field(fields, name);
                     if (child != .null) {
                         const step = self.node(ctx, child, depth);
                         if (step != .proceed) return step;
                     }
-                } else if (Field == ast.IndexRange) {
-                    const range = @field(payload, name);
-                    if (comptime mutates) {
+                } else if (Field == ast.NodeList) {
+                    const list = @field(fields, name);
+                    const listed = ctx.tree.extra(list);
+                    for (0..listed.len) |i| {
                         // a visitor may append extras and move the backing array
-                        for (0..range.len) |i| {
-                            const child = ctx.tree.extra(range)[i];
-                            if (child == .null) continue;
-                            const step = self.node(ctx, child, depth);
-                            if (step != .proceed) return step;
-                        }
-                    } else {
-                        for (self.extras[range.start..][0..range.len]) |child| {
-                            if (child == .null) continue;
-                            const step = self.node(ctx, child, depth);
-                            if (step != .proceed) return step;
-                        }
+                        const child = if (mutates) ctx.tree.extra(list)[i] else listed[i];
+                        if (child == .null) continue;
+                        const step = self.node(ctx, child, depth);
+                        if (step != .proceed) return step;
                     }
                 }
             }
@@ -175,21 +148,26 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
             self: *Self,
             ctx: *C,
             comptime tag: Tag,
-            data: ast.NodeData,
+            fields: ast.Fields(tag),
             index: ast.NodeIndex,
+            depth: usize,
         ) Allocator.Error!Action {
-            if (comptime @hasDecl(C, "enter")) try ctx.enter(tag, index, data);
+            if (comptime @hasField(C, "path")) {
+                ctx.path.items[depth] = index;
+                ctx.path.len = depth + 1;
+            }
+            if (comptime @hasDecl(C, "enter")) try ctx.enter(tag, index, fields);
             var action: Action = .proceed;
             if (comptime !options.whole_tree) {
-                action = try self.enterHooks(ctx, tag, data, index);
+                action = try self.enterHooks(ctx, tag, fields, index);
             } else if (self.muting == .proceed) {
                 std.debug.assert(self.muted == 0);
-                const visited = try self.enterHooks(ctx, tag, data, index);
+                const visited = try self.enterHooks(ctx, tag, fields, index);
                 if (visited != .proceed) self.muting = visited;
             } else {
                 self.muted += 1;
             }
-            if (comptime @hasDecl(C, "post_enter")) try ctx.post_enter(tag, index, data);
+            if (comptime @hasDecl(C, "post_enter")) try ctx.post_enter(tag, index, fields);
             return action;
         }
 
@@ -197,17 +175,17 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
             self: *Self,
             ctx: *C,
             comptime tag: Tag,
-            data: ast.NodeData,
+            fields: ast.Fields(tag),
             index: ast.NodeIndex,
         ) Allocator.Error!Action {
             if (comptime @hasDecl(V, "enter_node")) {
+                const data = @unionInit(ast.NodeData, @tagName(tag), fields);
                 const action = try actionOf(self.visitor.enter_node(data, index, ctx));
                 if (action != .proceed) return action;
             }
             const name = "enter_" ++ @tagName(tag);
             if (comptime !@hasDecl(V, name)) return .proceed;
-            const payload = @field(data, @tagName(tag));
-            return actionOf(@field(V, name)(self.visitor, payload, index, ctx));
+            return actionOf(@field(V, name)(self.visitor, fields, index, ctx));
         }
 
         inline fn actionOf(result: anytype) Allocator.Error!Action {
@@ -219,17 +197,22 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
             self: *Self,
             ctx: *C,
             comptime tag: Tag,
-            data: ast.NodeData,
+            fields: ast.Fields(tag),
             index: ast.NodeIndex,
+            depth: usize,
         ) void {
+            if (comptime @hasField(C, "path")) ctx.path.len = depth + 1;
             if (!options.whole_tree or self.hooked()) {
                 const name = "exit_" ++ @tagName(tag);
                 if (comptime @hasDecl(V, name)) {
-                    @field(V, name)(self.visitor, @field(data, @tagName(tag)), index, ctx);
+                    @field(V, name)(self.visitor, fields, index, ctx);
                 }
-                if (comptime @hasDecl(V, "exit_node")) self.visitor.exit_node(data, index, ctx);
+                if (comptime @hasDecl(V, "exit_node")) {
+                    const data = @unionInit(ast.NodeData, @tagName(tag), fields);
+                    self.visitor.exit_node(data, index, ctx);
+                }
             }
-            if (comptime @hasDecl(C, "exit")) ctx.exit(tag, index, data);
+            if (comptime @hasDecl(C, "exit")) ctx.exit(tag, index);
         }
 
         inline fn hooked(self: *Self) bool {
@@ -247,17 +230,24 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
             ctx: *C,
             data: ast.NodeData,
             index: ast.NodeIndex,
+            depth: usize,
         ) Allocator.Error!Action {
             @setEvalBranchQuota(100_000);
             switch (data) {
-                inline else => |_, tag| return self.enter(ctx, tag, data, index),
+                inline else => |fields, tag| return self.enter(ctx, tag, fields, index, depth),
             }
         }
 
-        fn exitAny(self: *Self, ctx: *C, data: ast.NodeData, index: ast.NodeIndex) void {
+        fn exitAny(
+            self: *Self,
+            ctx: *C,
+            data: ast.NodeData,
+            index: ast.NodeIndex,
+            depth: usize,
+        ) void {
             @setEvalBranchQuota(100_000);
             switch (data) {
-                inline else => |_, tag| self.exit(ctx, tag, data, index),
+                inline else => |fields, tag| self.exit(ctx, tag, fields, index, depth),
             }
         }
 
@@ -279,23 +269,26 @@ fn Walker(comptime C: type, comptime V: type, comptime options: Options) type {
                 ctx.path.items = outer_path;
             };
 
+            var depth: usize = walk_depth_max;
             var stopped = false;
             try steps.append(gpa, .{ .index = root, .exit = null });
             while (steps.pop()) |step| {
                 const index = step.index;
                 if (step.exit) |data| {
-                    self.exitAny(ctx, data, index);
+                    depth -= 1;
+                    self.exitAny(ctx, data, index, depth);
                     continue;
                 }
                 if (stopped or index == .null) continue;
 
                 if (comptime @hasField(C, "path")) {
-                    if (ctx.path.len == ctx.path.items.len) {
-                        ctx.path.items = try gpa.realloc(ctx.path.items, 2 * ctx.path.len);
+                    if (depth == ctx.path.items.len) {
+                        ctx.path.items = try gpa.realloc(ctx.path.items, 2 * depth);
                     }
                 }
 
-                const action = try self.enterAny(ctx, ctx.tree.data(index), index);
+                const action = try self.enterAny(ctx, ctx.tree.data(index), index, depth);
+                depth += 1;
                 const current = ctx.tree.data(index);
                 try steps.append(gpa, .{ .index = index, .exit = current });
                 switch (action) {
@@ -319,18 +312,15 @@ fn walkDeepPushChildren(
 ) Allocator.Error!void {
     const children_start = steps.items.len;
     switch (data) {
-        inline else => |payload| {
-            const T = @TypeOf(payload);
-            if (@typeInfo(T) == .@"struct") {
-                const info = @typeInfo(T).@"struct";
-                inline for (info.field_names, info.field_types) |name, Field| {
-                    if (Field == ast.NodeIndex) {
-                        const child = @field(payload, name);
+        inline else => |fields| {
+            const info = @typeInfo(@TypeOf(fields)).@"struct";
+            inline for (info.field_names, info.field_types) |name, Field| {
+                if (Field == ast.NodeIndex) {
+                    const child = @field(fields, name);
+                    try steps.append(gpa, .{ .index = child, .exit = null });
+                } else if (Field == ast.NodeList) {
+                    for (tree.extra(@field(fields, name))) |child| {
                         try steps.append(gpa, .{ .index = child, .exit = null });
-                    } else if (Field == ast.IndexRange) {
-                        for (tree.extra(@field(payload, name))) |child| {
-                            try steps.append(gpa, .{ .index = child, .exit = null });
-                        }
                     }
                 }
             }
@@ -360,24 +350,6 @@ pub fn PathCtx(comptime Tree: type) type {
     return struct {
         tree: Tree,
         path: NodePath = .{},
-
-        pub inline fn enter(
-            self: *@This(),
-            comptime _: ast.NodeTag,
-            index: ast.NodeIndex,
-            _: ast.NodeData,
-        ) Allocator.Error!void {
-            self.path.push(index);
-        }
-
-        pub inline fn exit(
-            self: *@This(),
-            comptime _: ast.NodeTag,
-            _: ast.NodeIndex,
-            _: ast.NodeData,
-        ) void {
-            self.path.pop();
-        }
     };
 }
 
@@ -419,17 +391,4 @@ pub const NodePath = struct {
             return self.items[self.pos];
         }
     };
-
-    /// Pushes an entered node.
-    pub inline fn push(self: *NodePath, index: ast.NodeIndex) void {
-        std.debug.assert(index != .null);
-        self.items[self.len] = index;
-        self.len += 1;
-    }
-
-    /// Pops the exited node.
-    pub inline fn pop(self: *NodePath) void {
-        std.debug.assert(self.len > 0);
-        self.len -= 1;
-    }
 };

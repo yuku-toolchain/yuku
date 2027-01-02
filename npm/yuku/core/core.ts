@@ -52,28 +52,28 @@ export class Core {
 }
 
 interface Backend {
-  run(entry: Entry, source: string, flags: number, options: number): ArrayBuffer;
+  run(entry: Entry, source: string, flags: number, options: number): Uint8Array;
   runTree(
     entry: TreeEntry,
     tree: Encoded,
     source: string,
     flags: number,
     options: number,
-  ): ArrayBuffer;
+  ): Uint8Array;
   readonly dialect: Dialect | null;
 }
 
 type Entry = "parse" | "analyze" | "printSource";
 type TreeEntry = "printTree" | "analyzeTree";
 
-type Tree = [nodes: Int32Array, extras: Int32Array, comments: Int32Array, pool: Uint16Array];
+type Tree = [nodes: Int32Array, extras: Int32Array, comments: Int32Array, units: Uint16Array];
 
 interface Addon {
-  parse(source: string, flags: number): ArrayBuffer;
-  analyze(source: string, flags: number): ArrayBuffer;
-  printSource(source: string, flags: number, options: number): ArrayBuffer;
-  printTree(...args: [...Tree, source: string, flags: number, options: number]): ArrayBuffer;
-  analyzeTree(...args: [...Tree, flags: number]): ArrayBuffer;
+  parse(source: string, flags: number): Uint8Array;
+  analyze(source: string, flags: number): Uint8Array;
+  printSource(source: string, flags: number, options: number): Uint8Array;
+  printTree(...args: [...Tree, source: string, flags: number, options: number]): Uint8Array;
+  analyzeTree(...args: [...Tree, flags: number]): Uint8Array;
   dialect?: string;
 }
 
@@ -100,7 +100,7 @@ interface NodeBufferConstructor {
     buffer: ArrayBuffer,
     offset: number,
     length: number,
-  ): { write(text: string, encoding: "utf16le"): number };
+  ): { write(text: string, encoding: "utf16le"): number; toString(encoding: "latin1"): string };
   from(text: string, encoding: "base64"): Uint8Array<ArrayBuffer>;
 }
 
@@ -117,7 +117,7 @@ interface Globals {
 
 const UTF16 = 1 << 9;
 const TREE_HEADER_WORDS = 5;
-const BIG_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 0;
+const IS_BIG_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 0;
 
 const MEMORY_BYTES_MAX = 128 * 1024 * 1024;
 const MEMORY_IDLE_MS = 10_000;
@@ -151,10 +151,10 @@ function nativeBackend(addons: CoreOptions["addons"]): Backend | null {
   const { printTree, analyzeTree } = native;
   return {
     run: (entry, source, flags, options) => native[entry](source, flags, options),
-    runTree: (entry, { nodes, extras, comments, pool }, source, flags, options) =>
+    runTree: (entry, { nodes, extras, comments, units }, source, flags, options) =>
       entry === "printTree"
-        ? printTree(nodes, extras, comments, pool, source, flags, options)
-        : analyzeTree(nodes, extras, comments, pool, flags),
+        ? printTree(nodes, extras, comments, units, source, flags, options)
+        : analyzeTree(nodes, extras, comments, units, flags),
     dialect: native.dialect === undefined ? null : dialectOf(native.dialect),
   };
 }
@@ -204,28 +204,24 @@ function createInstance(module: WebAssembly.Module): Instance {
         return run(pointer, written, flags | ENCODING, options);
       });
     },
-    runTree(entry, { nodes, extras, comments, pool }, source, flags, options) {
+    runTree(entry, { nodes, extras, comments, units }, source, flags, options) {
       const words = TREE_HEADER_WORDS + nodes.length + extras.length + comments.length;
-      const poolBytes = (pool.length * 2 + 3) & ~3;
+      const textBytes = (units.byteLength + 3) & ~3;
       const sourceCapacity = source.length * BYTES_PER_UNIT;
-      return invoke(instance, words * 4 + poolBytes + sourceCapacity, (exports, pointer) => {
+      return invoke(instance, words * 4 + textBytes + sourceCapacity, (exports, pointer) => {
         const { buffer } = exports.memory;
         const block = new Int32Array(buffer, pointer, words);
         block[0] = nodes.length;
         block[1] = extras.length;
         block[2] = comments.length;
-        block[3] = pool.length;
+        block[3] = units.length;
         block.set(nodes, TREE_HEADER_WORDS);
         block.set(extras, TREE_HEADER_WORDS + nodes.length);
         block.set(comments, TREE_HEADER_WORDS + nodes.length + extras.length);
-        const units = new Uint16Array(buffer, pointer + words * 4, pool.length);
-        units.set(pool);
-        const sourceAt = pointer + words * 4 + poolBytes;
+        new Uint16Array(buffer, pointer + words * 4, units.length).set(units);
+        const sourceAt = pointer + words * 4 + textBytes;
         block[4] = writeSource(buffer, sourceAt, sourceCapacity, source);
-        if (BIG_ENDIAN) {
-          swapWords(block);
-          for (let i = 0; i < units.length; i++) units[i] = (units[i]! << 8) | (units[i]! >>> 8);
-        }
+        littleEndian(block);
         return exports[entry](pointer, flags | ENCODING, options);
       });
     },
@@ -238,36 +234,44 @@ function invoke(
   instance: Instance,
   capacity: number,
   call: (exports: Exports, pointer: number) => number,
-): ArrayBuffer {
+): Uint8Array {
   const { exports } = instance;
   const { memory, alloc, free } = exports;
-  const bytes = memory.buffer.byteLength;
+  const before = memory.buffer.byteLength;
   try {
     const pointer = alloc(capacity) >>> 0;
     if (pointer === 0) throw new Error("yuku: out of memory");
     const result = call(exports, pointer) >>> 0;
-    if (memory.buffer.byteLength > bytes) instance.grownAt = Date.now();
+    if (memory.buffer.byteLength > before) instance.grownAt = Date.now();
     free(pointer, capacity);
     if (result === 0) throw new Error("yuku: out of memory, or the tree is malformed");
     const size = new DataView(memory.buffer).getUint32(result, true);
-    const buffer = memory.buffer.slice(result + 4, result + 4 + size);
+    const bytes = new Uint8Array(memory.buffer).slice(result + 4, result + 4 + size);
     free(result, 4 + size);
-    return buffer;
+    return bytes;
   } catch (error) {
     instance.exports = instantiate(instance.module);
     throw error;
   }
 }
 
-function swapWords(words: Int32Array): void {
-  for (let i = 0; i < words.length; i++) {
-    const v = words[i]!;
-    words[i] = (v << 24) | ((v & 0xff00) << 8) | ((v >>> 8) & 0xff00) | (v >>> 24);
-  }
+export function littleEndian(words: Int32Array, from = 0, to: number = words.length): void {
+  if (!IS_BIG_ENDIAN) return;
+  const view = new DataView(words.buffer, words.byteOffset);
+  for (let i = from; i < to; i++) words[i] = view.getInt32(i * 4, true);
 }
 
 function instantiate(module: WebAssembly.Module): Exports {
   return new WebAssembly.Instance(module).exports as unknown as Exports;
+}
+
+export function writeUnits(units: Uint16Array, at: number, text: string): void {
+  if (NodeBuffer !== undefined) {
+    const { buffer, byteOffset } = units;
+    NodeBuffer.from(buffer as ArrayBuffer, byteOffset + at * 2, text.length * 2).write(text, "utf16le");
+    return;
+  }
+  for (let i = 0; i < text.length; i++) units[at + i] = text.charCodeAt(i);
 }
 
 function writeSource(
@@ -282,6 +286,18 @@ function writeSource(
     return NodeBuffer.from(memory, pointer, capacity).write(source, "utf16le");
   }
   return encoder.encodeInto(source, new Uint8Array(memory, pointer, capacity)).written;
+}
+
+export function latin1Of(bytes: Uint8Array): string {
+  const { buffer, byteOffset, length } = bytes;
+  if (NodeBuffer !== undefined) {
+    return NodeBuffer.from(buffer as ArrayBuffer, byteOffset, length).toString("latin1");
+  }
+  let text = "";
+  for (let i = 0; i < length; i += 8192) {
+    text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192) as unknown as number[]);
+  }
+  return text;
 }
 
 function bytesOf(base64: string): Uint8Array<ArrayBuffer> {

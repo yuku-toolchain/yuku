@@ -40,7 +40,7 @@ fn expectCommentsOf(
 }
 
 fn statement(tree: *const ast.Tree, i: usize) ast.NodeIndex {
-    return tree.extra(tree.data(tree.root).program.body)[i];
+    return tree.extra(tree.get(.program, tree.root).body)[i];
 }
 
 // a range keeps the comments it covers end to end, and drops one it cuts through
@@ -80,7 +80,7 @@ test "addComment and moveComments edit the comments of any node" {
     try expectCommentsOf(&tree, a, &.{ " 1 ", " 2 ", " 3" });
     try expectCommentsOf(&tree, b, &.{});
 
-    const fresh = try tree.addNode(.{ .debugger_statement = .{} }, .{ .start = 0, .end = 0 });
+    const fresh = try tree.addNode(.debugger_statement, .{}, .{ .start = 0, .end = 0 });
     try tree.moveComments(a, fresh);
     try expectCommentsOf(&tree, fresh, &.{ " 1 ", " 2 ", " 3" });
     try tree.moveComments(fresh, .null);
@@ -91,7 +91,7 @@ test "addComment and moveComments edit the comments of any node" {
 test "codegen prints an added comment where it sits" {
     var tree = try parse("f();", .attach);
     defer tree.deinit();
-    const call = tree.data(statement(&tree, 0)).expression_statement.expression;
+    const call = tree.get(.expression_statement, statement(&tree, 0)).expression;
     try tree.addComment(call, .{
         .type = .block,
         .value = try tree.addString("#__PURE__"),
@@ -138,7 +138,7 @@ fn checkAttachment(path: []const u8, collected: *const ast.Tree) !void {
     defer testing.allocator.free(seen);
     @memset(seen, false);
     var i: u32 = 0;
-    while (i < tree.nodes.len) : (i += 1) {
+    while (i < tree.nodes.items.len) : (i += 1) {
         const node: ast.NodeIndex = @fromBackingInt(i);
         var it = tree.commentsOf(node);
         var any = false;

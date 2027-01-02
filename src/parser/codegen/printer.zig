@@ -17,7 +17,7 @@ const Tree = ast.Tree;
 const NodeIndex = ast.NodeIndex;
 const NodeData = ast.NodeData;
 const NodeTag = ast.NodeTag;
-const IndexRange = ast.IndexRange;
+const NodeList = ast.NodeList;
 const Precedence = ast.Precedence;
 const Diagnostic = ast.Diagnostic;
 
@@ -62,16 +62,15 @@ pub fn generate(allocator: Allocator, tree: *const Tree, options: Options) Alloc
     var p: Printer = .{
         .allocator = allocator,
         .tree = tree,
-        .node_data = tree.nodes.items(.data),
         .options = options,
-        .comments_on = options.comments != .none and tree.comment_index.owners.items.len > 0,
+        .comments_on = options.comments != .none and tree.comment_index.chains.count() > 0,
         .in_ambient = tree.lang == .dts,
         .out = try .init(
             allocator,
             options.format == .pretty,
             tree.source,
             options.source_map,
-            tree.nodes.len * 8 + 64,
+            tree.nodes.items.len * 8 + 64,
         ),
     };
     defer p.deinit();
@@ -155,16 +154,15 @@ inline fn inside(idx: NodeIndex) Inside {
     return .{ .idx = idx };
 }
 
-const WithClause = struct { []const u8, []const u8, Mark, IndexRange, Mark, []const u8 };
+const WithClause = struct { []const u8, []const u8, Mark, NodeList, Mark, []const u8 };
 
-inline fn withClause(attributes: IndexRange) WithClause {
+inline fn withClause(attributes: NodeList) WithClause {
     return .{ " with ", "{", sp, attributes, sp, "}" };
 }
 
 const Printer = struct {
     allocator: Allocator,
     tree: *const Tree,
-    node_data: []const NodeData,
     options: Options,
     out: Output,
     diagnostics: std.ArrayList(Diagnostic) = .empty,
@@ -208,14 +206,6 @@ const Printer = struct {
         self.decoded.deinit(self.allocator);
     }
 
-    inline fn nodeData(self: *const Self, idx: NodeIndex) NodeData {
-        return self.node_data[@backingInt(idx)];
-    }
-
-    inline fn tagOf(self: *const Self, idx: NodeIndex) NodeTag {
-        return std.meta.activeTag(self.node_data[@backingInt(idx)]);
-    }
-
     inline fn writeString(self: *Self, id: ast.String) void {
         self.out.writeToken(self.tree.string(id));
     }
@@ -241,7 +231,7 @@ const Printer = struct {
             NodeIndex => self.emit(part),
             Operand => self.emitExpr(part.idx, part.ctx),
             Restricted => self.emitRestrictedArg(part.idx, part.ctx),
-            IndexRange => self.emitItems(self.tree.extra(part), .null, .{}, .value),
+            NodeList => self.emitItems(self.tree.extra(part), .null, .{}, .value),
             Inside => if (self.hasComments(part.idx)) self.emitInsideComments(part.idx, false),
             ast.String => self.writeString(part),
             []const u8, [:0]const u8 => self.out.writeStr(part),
@@ -258,7 +248,7 @@ const Printer = struct {
             bool => return part,
             NodeIndex => return part != .null,
             Operand => return part.idx != .null,
-            IndexRange => return part.len > 0,
+            NodeList => return part != .empty,
             else => {},
         };
         @compileError("optional syntax names no node, range, or flag");
@@ -278,7 +268,7 @@ const Printer = struct {
             switch (item) {
                 .value => self.emitExpr(x, item_ctx),
                 .target => self.emitAssignTarget(x, item_ctx),
-                .parameter => switch (self.nodeData(x)) {
+                .parameter => switch (self.tree.data(x)) {
                     .formal_parameter => |p| self.emitExpr(p.pattern, item_ctx),
                     else => self.emitExpr(x, item_ctx),
                 },
@@ -345,14 +335,15 @@ const Printer = struct {
 
     inline fn emitExpr(self: *Self, idx: NodeIndex, ctx: Ctx) void {
         if (idx == .null) return;
-        return handlers[@backingInt(self.tagOf(idx))](self, idx, ctx);
+        return handlers[@backingInt(self.tree.tag(idx))](self, idx, ctx);
     }
 
     fn Handler(comptime tag: NodeTag) type {
         return struct {
             fn run(self: *Self, idx: NodeIndex, ctx: Ctx) void {
                 @setEvalBranchQuota(10_000);
-                const node = &@field(self.node_data[@backingInt(idx)], @tagName(tag));
+                const fields = self.tree.get(tag, idx);
+                const node = &fields;
                 const nests = (comptime !isLeaf(tag)) and !ctx.bare;
                 if (nests) {
                     if (self.depth == self.options.max_depth) {
@@ -384,7 +375,7 @@ const Printer = struct {
         inner.bare = true;
         if (wrap) self.out.writeByte('(');
         const comments = self.openComments(idx);
-        handlers[@backingInt(self.tagOf(idx))](self, idx, inner);
+        handlers[@backingInt(self.tree.tag(idx))](self, idx, inner);
         self.closeComments(idx, comments, ctx.defer_trailing);
         if (wrap) self.out.writeByte(')');
     }
@@ -425,7 +416,7 @@ const Printer = struct {
     }
 
     fn writeVerbatimString(self: *Self, idx: NodeIndex, text: []const u8, comptime jsx: bool) void {
-        const raw = self.tree.string(self.nodeData(idx).string_literal.raw);
+        const raw = self.tree.string(self.tree.get(.string_literal, idx).raw);
         const spells = raw.len >= 2 and if (jsx)
             self.jsxDecodesTo(raw[1 .. raw.len - 1], text)
         else
@@ -498,8 +489,8 @@ const Printer = struct {
     noinline fn emitChainIteratively(self: *Self, head: Operand) void {
         const base = self.links.items.len;
         var next = head;
-        while (next.idx != .null and isChainLink(self.tagOf(next.idx))) {
-            std.debug.assert(self.links.items.len - base < self.tree.nodes.len);
+        while (next.idx != .null and isChainLink(self.tree.tag(next.idx))) {
+            std.debug.assert(self.links.items.len - base < self.tree.nodes.items.len);
             const wrap = self.onLink(next.idx, next.ctx, needsParens);
             if (wrap) self.out.writeByte('(');
             const comments = self.openComments(next.idx);
@@ -533,9 +524,9 @@ const Printer = struct {
         ctx: Ctx,
         comptime f: anytype,
     ) @typeInfo(@TypeOf(f)).@"fn".return_type.? {
-        switch (self.node_data[@backingInt(idx)]) {
-            inline else => |*node, tag| return if (comptime isChainLink(tag))
-                f(self, tag, node, ctx)
+        switch (self.tree.tag(idx)) {
+            inline else => |tag| return if (comptime isChainLink(tag))
+                f(self, tag, &self.tree.get(tag, idx), ctx)
             else
                 unreachable,
         }
@@ -662,7 +653,7 @@ const Printer = struct {
 
     // `??` mixed with `&&` or `||` must be parenthesized
     fn operandPrecedence(self: *const Self, e: *const ast.LogicalExpression, right: bool) u8 {
-        const mixed = switch (self.nodeData(if (right) e.right else e.left)) {
+        const mixed = switch (self.tree.data(if (right) e.right else e.left)) {
             .logical_expression => |operand| (operand.operator == .nullish_coalescing) !=
                 (e.operator == .nullish_coalescing),
             else => false,
@@ -678,7 +669,7 @@ const Printer = struct {
         const starts_declaration = lead == .stmt or lead == .export_default;
         const required = switch (tag) {
             .object_expression => starts_statement,
-            .assignment_expression => starts_statement and self.tagOf(node.left) == .object_pattern,
+            .assignment_expression => starts_statement and self.tree.tag(node.left) == .object_pattern,
             .function => starts_declaration and (node.type == .function_expression or
                 node.type == .ts_empty_body_function_expression),
             .class => starts_declaration and node.type == .class_expression,
@@ -886,7 +877,7 @@ const Printer = struct {
                 // `for (async of …)` is forbidden, it could start the arrow `async of => …`
                 const parens = of and !n.await and isNamed(self.tree, n.left, "async");
                 self.print(.{ "for", .{ of and n.await, " await" }, sp, "(", .{ parens, "(" } });
-                switch (self.nodeData(n.left)) {
+                switch (self.tree.data(n.left)) {
                     .variable_declaration => self.printForDeclaration(n.left, false),
                     else => self.emitAssignTarget(n.left, .{}),
                 }
@@ -931,7 +922,14 @@ const Printer = struct {
             .assignment_pattern => {
                 self.printDecorators(n.decorators, .same_line);
                 self.emitAssignTarget(n.left, .{});
-                self.print(.{ .{ n.optional, "?" }, n.type_annotation, sp, "=", sp, value(n.right) });
+                self.print(.{
+                    .{ n.optional, "?" },
+                    n.type_annotation,
+                    sp,
+                    "=",
+                    sp,
+                    value(n.right),
+                });
             },
             .binding_rest_element => {
                 self.printDecorators(n.decorators, .same_line);
@@ -1074,7 +1072,7 @@ const Printer = struct {
                 self.emitExpr(s, .{ .defer_trailing = true });
                 self.closeItem(i + 1 < items.len, null);
             } else self.emit(s);
-            if (prologue and self.nodeData(s) != .directive) prologue = false;
+            if (prologue and self.tree.tag(s) != .directive) prologue = false;
         }
         if (statements) self.in_prologue = false;
     }
@@ -1141,7 +1139,7 @@ const Printer = struct {
 
     fn emit_directive(self: *Self, d: *const ast.Directive) void {
         // an escaped `"use strict"` does not enable strict mode, so the raw lexeme must survive
-        if (self.nodeData(d.expression) == .string_literal) {
+        if (self.tree.tag(d.expression) == .string_literal) {
             self.writeVerbatimString(d.expression, self.tree.string(d.value), false);
         } else {
             self.emit(d.expression);
@@ -1150,7 +1148,7 @@ const Printer = struct {
     }
 
     fn emit_expression_statement(self: *Self, s: *const ast.ExpressionStatement) void {
-        const as_directive = self.in_prologue and self.nodeData(s.expression) == .string_literal;
+        const as_directive = self.in_prologue and self.tree.tag(s.expression) == .string_literal;
         self.in_prologue = false;
         self.out.lead = .stmt;
         self.print(.{ .{ as_directive, "(" }, s.expression, .{ as_directive, ")" }, semi });
@@ -1187,7 +1185,7 @@ const Printer = struct {
 
     fn emit_for_statement(self: *Self, s: *const ast.ForStatement) void {
         self.print(.{ "for", sp, "(" });
-        if (s.init != .null) switch (self.nodeData(s.init)) {
+        if (s.init != .null) switch (self.tree.data(s.init)) {
             .variable_declaration => self.printForDeclaration(s.init, true),
             else => self.emitExpr(s.init, .{ .no_in = true }),
         };
@@ -1196,13 +1194,13 @@ const Printer = struct {
 
     fn printForDeclaration(self: *Self, idx: NodeIndex, no_in: bool) void {
         const scope = self.openComments(idx);
-        self.printVariableDecl(self.nodeData(idx).variable_declaration, .{ .no_in = no_in });
+        self.printVariableDecl(self.tree.get(.variable_declaration, idx), .{ .no_in = no_in });
         self.closeComments(idx, scope, false);
     }
 
     fn emit_switch_statement(self: *Self, s: *const ast.SwitchStatement) void {
         self.print(.{ "switch", sp, "(", s.discriminant, ")", sp, "{" });
-        if (s.cases.len > 0) {
+        if (s.cases != .empty) {
             self.newline();
             self.printStmtList(self.tree.extra(s.cases), .members);
             self.pending_semi = false;
@@ -1217,7 +1215,7 @@ const Printer = struct {
         } else {
             self.print(.{ "default", inside(idx), ":" });
         }
-        if (c.consequent.len == 0) return;
+        if (c.consequent == .empty) return;
         self.printIndentedStmtList(self.tree.extra(c.consequent), .statements);
     }
 
@@ -1246,7 +1244,7 @@ const Printer = struct {
     // the parser drops the parens a ts cast needs inside a destructuring target
     fn emitAssignTarget(self: *Self, idx: NodeIndex, ctx: Ctx) void {
         if (idx == .null) return;
-        const wrap = switch (self.tagOf(idx)) {
+        const wrap = switch (self.tree.tag(idx)) {
             .ts_as_expression, .ts_satisfies_expression, .ts_type_assertion => true,
             else => ctx.postfix_operand and self.breaksLineAfter(idx),
         };
@@ -1257,7 +1255,7 @@ const Printer = struct {
     fn printArray(
         self: *Self,
         idx: NodeIndex,
-        elements: IndexRange,
+        elements: NodeList,
         rest: NodeIndex,
         comptime item: Item,
     ) void {
@@ -1276,8 +1274,8 @@ const Printer = struct {
 
     fn emit_object_property(self: *Self, p: *const ast.ObjectProperty) void {
         const is_method = p.method or p.kind == .get or p.kind == .set;
-        if (is_method and self.nodeData(p.value) == .function) {
-            self.printMethodKind(p.kind, self.nodeData(p.value).function);
+        if (is_method and self.tree.tag(p.value) == .function) {
+            self.printMethodKind(p.kind, self.tree.get(.function, p.value));
             self.printKey(p.key, p.computed, &.{"__proto__"});
             return self.emitMethodValue(p.value);
         }
@@ -1305,7 +1303,7 @@ const Printer = struct {
         self.printArgList(e.arguments);
     }
 
-    fn printArgList(self: *Self, args: IndexRange) void {
+    fn printArgList(self: *Self, args: NodeList) void {
         self.out.writeByte('(');
         self.emitItems(self.tree.extra(args), .null, .{ .prec = Precedence.Assignment }, .value);
         self.out.writeByte(')');
@@ -1434,11 +1432,11 @@ const Printer = struct {
         self.out.writeRawStr(self.tree.string(lit.flags));
     }
 
-    fn printTemplate(self: *Self, quasis: IndexRange, subs: IndexRange, tagged: bool) void {
+    fn printTemplate(self: *Self, quasis: NodeList, subs: NodeList, tagged: bool) void {
         self.out.writeByte('`');
         const xs = self.tree.extra(subs);
         for (self.tree.extra(quasis), 0..) |q, i| {
-            self.printTemplateElement(self.nodeData(q).template_element, tagged);
+            self.printTemplateElement(self.tree.get(.template_element, q), tagged);
             if (i < xs.len) {
                 self.out.writeRawStr("${");
                 self.print(.{ xs[i], "}" });
@@ -1480,7 +1478,7 @@ const Printer = struct {
         id: *const ast.BindingIdentifier,
         ctx: Ctx,
     ) void {
-        const plain = id.decorators.len == 0 and !id.optional and
+        const plain = id.decorators == .empty and !id.optional and
             id.type_annotation == .null and !ctx.definite;
         if (plain) return self.writeString(id.name);
         self.emitAdornedBinding(idx, id, ctx.definite);
@@ -1523,7 +1521,7 @@ const Printer = struct {
     }
 
     fn emitMethodValue(self: *Self, idx: NodeIndex) void {
-        const f = &self.node_data[@backingInt(idx)].function;
+        const f = &self.tree.get(.function, idx);
         const scope = self.openComments(idx);
         self.printSignature(idx, f, f.body);
         self.closeComments(idx, scope, false);
@@ -1557,7 +1555,7 @@ const Printer = struct {
 
     fn printParams(self: *Self, owner: NodeIndex, idx: NodeIndex) void {
         std.debug.assert(!self.tree.hasComments(idx));
-        const params = self.nodeData(idx).formal_parameters;
+        const params = self.tree.get(.formal_parameters, idx);
         self.out.writeByte('(');
         self.emitItems(self.tree.extra(params.items), params.rest, .{}, .parameter);
         self.print(.{ inside(owner), ")" });
@@ -1574,7 +1572,7 @@ const Printer = struct {
 
     fn emit_method_definition(self: *Self, m: *const ast.MethodDefinition) void {
         const access = m.accessibility;
-        const function = self.nodeData(m.value).function;
+        const function = self.tree.get(.function, m.value);
         self.printDecorators(m.decorators, .own_line);
         self.hoistKeyComments(m.key);
         defer self.skip_leading_of = .null;
@@ -1612,8 +1610,8 @@ const Printer = struct {
 
     fn decoratorIsSimple(self: *const Self, idx: NodeIndex) bool {
         var node = idx;
-        for (0..self.tree.nodes.len) |_| {
-            node = switch (self.nodeData(node)) {
+        for (0..self.tree.nodes.items.len) |_| {
+            node = switch (self.tree.data(node)) {
                 .identifier_reference => return true,
                 .member_expression => |m| if (m.computed) return false else m.object,
                 .call_expression => |c| c.callee,
@@ -1625,10 +1623,10 @@ const Printer = struct {
 
     inline fn printDecorators(
         self: *Self,
-        decs: IndexRange,
+        decs: NodeList,
         comptime layout: DecoratorLayout,
     ) void {
-        if (decs.len > 0) self.printDecoratorList(self.tree.extra(decs), layout);
+        if (decs != .empty) self.printDecoratorList(self.tree.extra(decs), layout);
     }
 
     fn printDecoratorList(
@@ -1660,13 +1658,13 @@ const Printer = struct {
         if (list.len > 0) {
             const depth = self.indent_depth;
             var i: usize = 0;
-            if (self.nodeData(list[0]) == .import_default_specifier) {
+            if (self.tree.tag(list[0]) == .import_default_specifier) {
                 self.emitExpr(list[0], .{ .defer_trailing = true });
                 self.closeItem(list.len > 1, depth);
                 i = 1;
             }
             if (i < list.len) {
-                if (self.nodeData(list[i]) == .import_namespace_specifier) {
+                if (self.tree.tag(list[i]) == .import_namespace_specifier) {
                     self.emit(list[i]);
                 } else {
                     self.out.writeByte('{');
@@ -1698,7 +1696,7 @@ const Printer = struct {
         self.out.writeStr("export");
         if (d.declaration != .null) {
             self.out.writeByte(' ');
-            return self.emitExpr(d.declaration, .{ .no_decorators = hoisted.len > 0 });
+            return self.emitExpr(d.declaration, .{ .no_decorators = hoisted != .empty });
         }
         self.print(.{ .{ d.export_kind == .type, " type" }, sp, "{", inside(idx) });
         self.printBraced(self.tree.extra(d.specifiers), .null);
@@ -1707,19 +1705,19 @@ const Printer = struct {
     }
 
     fn emit_export_default_declaration(self: *Self, d: *const ast.ExportDefaultDeclaration) void {
-        const declares = self.nodeData(d.declaration).isDeclaration();
-        const hoisted: IndexRange = if (declares) self.hoistedDecorators(d.declaration) else .empty;
+        const declares = self.tree.data(d.declaration).isDeclaration();
+        const hoisted: NodeList = if (declares) self.hoistedDecorators(d.declaration) else .empty;
         self.printDecorators(hoisted, .own_line);
         self.out.writeStr("export default ");
-        if (declares) return self.emitExpr(d.declaration, .{ .no_decorators = hoisted.len > 0 });
+        if (declares) return self.emitExpr(d.declaration, .{ .no_decorators = hoisted != .empty });
         self.out.lead = .export_default;
         self.print(.{ value(d.declaration), semi });
     }
 
-    fn hoistedDecorators(self: *const Self, declaration: NodeIndex) IndexRange {
-        if (declaration == .null or self.nodeData(declaration) != .class) return .empty;
-        const decorators = self.nodeData(declaration).class.decorators;
-        if (decorators.len == 0) return .empty;
+    fn hoistedDecorators(self: *const Self, declaration: NodeIndex) NodeList {
+        if (declaration == .null or self.tree.tag(declaration) != .class) return .empty;
+        const decorators = self.tree.get(.class, declaration).decorators;
+        if (decorators == .empty) return .empty;
         const first = self.tree.span(self.tree.extra(decorators)[0]);
         return if (first.start < self.tree.span(declaration).start) decorators else .empty;
     }
@@ -1737,20 +1735,20 @@ const Printer = struct {
         // in TSX a lone `<T>` opens a JSX tag, and `<T,>` is valid TS too
         const params = self.tree.extra(d.params);
         const comma = ctx.no_jsx_tag and params.len == 1 and
-            self.nodeData(params[0]).ts_type_parameter.constraint == .null;
+            self.tree.get(.ts_type_parameter, params[0]).constraint == .null;
         self.print(.{ "<", d.params, .{ comma, "," }, ">" });
     }
 
     fn emit_ts_literal_type(self: *Self, t: *const ast.TSLiteralType) void {
         // `!0` is no type
-        switch (self.nodeData(t.literal)) {
+        switch (self.tree.data(t.literal)) {
             .boolean_literal => |b| self.out.writeStr(if (b.value) "true" else "false"),
             else => self.emit(t.literal),
         }
     }
 
     // a lone member keeps its leading operator (`type X = | A`) so reparse keeps the wrapper
-    fn emitTypeList(self: *Self, types: IndexRange, comptime op: *const [1:0]u8, floor: u8) void {
+    fn emitTypeList(self: *Self, types: NodeList, comptime op: *const [1:0]u8, floor: u8) void {
         const list = self.tree.extra(types);
         if (list.len == 1) self.print(.{ op, sp });
         for (list, 0..) |x, i| {
@@ -1768,7 +1766,7 @@ const Printer = struct {
 
     fn emitUnwrappedType(self: *Self, idx: NodeIndex) void {
         if (idx == .null) return;
-        switch (self.nodeData(idx)) {
+        switch (self.tree.data(idx)) {
             .ts_type_annotation => |t| {
                 const scope = self.openComments(idx);
                 self.emit(t.type_annotation);
@@ -1817,13 +1815,13 @@ const Printer = struct {
 
     fn isLeftmostIntrinsicReference(self: *const Self, idx: NodeIndex) bool {
         var node = idx;
-        for (0..self.tree.nodes.len) |_| {
-            node = switch (self.nodeData(node)) {
+        for (0..self.tree.nodes.items.len) |_| {
+            node = switch (self.tree.data(node)) {
                 .ts_type_reference => |r| return r.type_arguments == .null and
                     isNamed(self.tree, r.type_name, "intrinsic"),
                 .ts_array_type => |a| a.element_type,
                 .ts_indexed_access_type => |a| a.object_type,
-                inline .ts_union_type, .ts_intersection_type => |t| if (t.types.len > 0)
+                inline .ts_union_type, .ts_intersection_type => |t| if (t.types != .empty)
                     self.tree.extra(t.types)[0]
                 else
                     return false,
@@ -1854,7 +1852,7 @@ const Printer = struct {
         self.print(.{ .{ p.readonly, "readonly " }, p.parameter });
     }
 
-    fn printChildren(self: *Self, open: NodeIndex, children: IndexRange, close: NodeIndex) void {
+    fn printChildren(self: *Self, open: NodeIndex, children: NodeList, close: NodeIndex) void {
         self.emit(open);
         for (self.tree.extra(children)) |c| self.emit(c);
         self.emit(close);
@@ -1870,7 +1868,7 @@ const Printer = struct {
         self.emit(a.name);
         if (a.value == .null) return;
         self.out.writeByte('=');
-        switch (self.nodeData(a.value)) {
+        switch (self.tree.data(a.value)) {
             .string_literal => |lit| {
                 self.writeVerbatimString(a.value, self.tree.string(lit.value), true);
             },
@@ -1923,7 +1921,7 @@ fn sameIdentifier(tree: *const Tree, a: NodeIndex, b: NodeIndex) bool {
 
 fn shorthandStillValid(tree: *const Tree, key: NodeIndex, val: NodeIndex) bool {
     var v = val;
-    if (tree.data(v) == .assignment_pattern) v = tree.data(v).assignment_pattern.left;
+    if (tree.tag(v) == .assignment_pattern) v = tree.get(.assignment_pattern, v).left;
     return sameIdentifier(tree, key, v);
 }
 
@@ -1972,7 +1970,7 @@ fn hasLineTerminator(text: []const u8) bool {
 
 fn endsWithTsCast(tree: *const Tree, idx: NodeIndex) bool {
     var node = idx;
-    for (0..tree.nodes.len) |_| {
+    for (0..tree.nodes.items.len) |_| {
         node = switch (tree.data(node)) {
             .ts_as_expression, .ts_satisfies_expression => return true,
             inline .binary_expression, .logical_expression, .assignment_expression => |e| e.right,

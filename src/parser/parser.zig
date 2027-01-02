@@ -86,7 +86,7 @@ pub const Parser = struct {
         errdefer self.tree.arena.deinit();
         const collect_tokens = self.options.tokens;
 
-        self.lexer = lexer.Lexer.init(
+        self.lexer = try lexer.Lexer.init(
             self.source,
             self.allocator(),
             self.tree.source_type,
@@ -112,19 +112,18 @@ pub const Parser = struct {
         std.debug.assert(self.at(.eof));
         if (collect_tokens) try self.tokens.append(self.allocator(), self.current_token);
 
-        self.tree.root = try self.tree.addNode(.{ .program = .{
+        self.tree.root = try self.tree.addNode(.program, .{
             .source_type = if (self.tree.source_type == .module) .module else .script,
             .body = body,
             .hashbang = if (self.lexer.hashbang) |h| .{
                 .value = self.tree.sourceSlice(h.start, h.start + h.len),
             } else null,
-        } }, .{ .start = 0, .end = self.current_token.span.end });
+        }, .{ .start = 0, .end = self.current_token.span.end });
 
         self.tree.diagnostics = self.diagnostics;
         if (!self.options.preserve_parens) stripParenthesizedNodes(&self.tree);
-        const collected = self.lexer.comments.items;
-        if (self.options.comments == .attach) try comments.attach(&self.tree, collected);
-        self.tree.comments = collected;
+        self.tree.comments = self.lexer.comments.items;
+        if (self.options.comments == .attach) try comments.attach(&self.tree);
         if (collect_tokens) self.tree.tokens = self.tokens.items;
         return self.tree;
     }
@@ -142,7 +141,7 @@ pub const Parser = struct {
 
     pub const BodyKind = enum { program, function, module_block, other };
 
-    pub fn parseBody(self: *Parser, terminator: ?TokenTag, kind: BodyKind) Error!ast.IndexRange {
+    pub fn parseBody(self: *Parser, terminator: ?TokenTag, kind: BodyKind) Error!ast.NodeList {
         self.context.directive_prologue = kind != .other;
         defer self.context.directive_prologue = false;
 
@@ -378,7 +377,7 @@ pub const Parser = struct {
             .lexer_comments_len = self.lexer.comments.items.len,
             .current_token = self.current_token,
             .prev_token_end = self.prev_token_end,
-            .nodes_len = self.tree.nodes.len,
+            .nodes_len = self.tree.nodes.items.len,
             .extras_len = self.tree.extras.items.len,
             .diagnostics_len = self.diagnostics.items.len,
             .tokens_len = self.tokens.items.len,
@@ -428,23 +427,33 @@ pub const Parser = struct {
         return token.flags & flagMask(.line_terminator_before);
     }
 
-    pub inline fn finish(self: *Parser, start: u32, data: ast.NodeData) Error!ast.NodeIndex {
-        return self.tree.addNode(data, .{ .start = start, .end = self.prev_token_end });
+    pub inline fn finish(
+        self: *Parser,
+        start: u32,
+        comptime tag: ast.NodeTag,
+        fields: ast.Fields(tag),
+    ) Error!ast.NodeIndex {
+        return self.tree.addNode(tag, fields, .{ .start = start, .end = self.prev_token_end });
     }
 
     pub inline fn finishStatement(
         self: *Parser,
         start: u32,
-        data: ast.NodeData,
+        comptime tag: ast.NodeTag,
+        fields: ast.Fields(tag),
     ) Error!?ast.NodeIndex {
         try self.eatSemicolon() orelse return null;
-        return try self.finish(start, data);
+        return try self.finish(start, tag, fields);
     }
 
-    pub inline fn leaf(self: *Parser, data: ast.NodeData) Error!?ast.NodeIndex {
+    pub inline fn leaf(
+        self: *Parser,
+        comptime tag: ast.NodeTag,
+        fields: ast.Fields(tag),
+    ) Error!?ast.NodeIndex {
         const span = self.current_token.span;
         try self.advance() orelse return null;
-        return try self.tree.addNode(data, span);
+        return try self.tree.addNode(tag, fields, span);
     }
 
     pub const List = struct {
@@ -453,16 +462,13 @@ pub const Parser = struct {
         start: usize,
 
         pub inline fn append(self: List, node: ast.NodeIndex) std.mem.Allocator.Error!void {
-            if (self.buffer.items.len < self.buffer.capacity) {
-                self.buffer.appendAssumeCapacity(node);
-            } else {
-                try self.grow(node);
-            }
+            if (self.buffer.capacity - self.buffer.items.len <= 4) try self.grow();
+            self.buffer.appendAssumeCapacity(node);
         }
 
-        noinline fn grow(self: List, node: ast.NodeIndex) std.mem.Allocator.Error!void {
+        noinline fn grow(self: List) std.mem.Allocator.Error!void {
             @branchHint(.cold);
-            try self.buffer.append(self.parser.allocator(), node);
+            try self.buffer.ensureUnusedCapacity(self.parser.allocator(), 5);
         }
 
         pub inline fn parseSeparated(
@@ -483,8 +489,8 @@ pub const Parser = struct {
             return self.buffer.items[self.start..];
         }
 
-        pub inline fn finish(self: List) Error!ast.IndexRange {
-            return self.parser.tree.addExtra(self.items());
+        pub inline fn finish(self: List) Error!ast.NodeList {
+            return self.parser.tree.addPaddedExtra(self.items());
         }
 
         pub inline fn deinit(self: List) void {
@@ -613,20 +619,17 @@ pub const Parser = struct {
     }
 
     fn stripParenthesizedNodes(tree: *ast.Tree) void {
-        const datas = tree.nodes.items(.data);
-        const spans = tree.nodes.items(.span);
-        for (0..datas.len) |i| {
-            var inner: u32 = @intCast(i);
+        for (1..tree.nodes.items.len) |i| {
+            const index: ast.NodeIndex = @fromBackingInt(@intCast(i));
+            var inner = index;
             while (true) {
-                inner = switch (datas[inner]) {
-                    .parenthesized_expression => |p| @backingInt(p.expression),
-                    .ts_parenthesized_type => |p| @backingInt(p.type_annotation),
+                inner = switch (tree.tag(inner)) {
+                    .parenthesized_expression => tree.get(.parenthesized_expression, inner).expression,
+                    .ts_parenthesized_type => tree.get(.ts_parenthesized_type, inner).type_annotation,
                     else => break,
                 };
             }
-            if (inner == i) continue;
-            datas[i] = datas[inner];
-            spans[i] = spans[inner];
+            if (inner != index) tree.copyNode(index, inner);
         }
     }
 
@@ -710,10 +713,10 @@ fn nestedTooDeeply(
         .span = span,
         .help = "Split the code into smaller functions or expressions",
     });
-    tree.root = try tree.addNode(.{ .program = .{
+    tree.root = try tree.addNode(.program, .{
         .source_type = if (tree.source_type == .module) .module else .script,
         .body = .empty,
-    } }, .{ .start = 0, .end = end });
+    }, .{ .start = 0, .end = end });
     if (options.tokens) tree.tokens = try tree.allocator().dupe(Token, &.{.eof(end)});
     return tree;
 }

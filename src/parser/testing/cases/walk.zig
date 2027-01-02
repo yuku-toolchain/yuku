@@ -29,16 +29,12 @@ test "NodePath starts empty" {
     try testing.expectEqual(@as(?ast.NodeIndex, null), it.next());
 }
 
-test "NodePath push/pop tracks depth, parent, and ancestors" {
-    var buffer: [3]ast.NodeIndex = undefined;
-    var path = NodePath{ .items = &buffer };
+test "NodePath tracks depth, parent, and ancestors" {
     const n0: ast.NodeIndex = @fromBackingInt(10);
     const n1: ast.NodeIndex = @fromBackingInt(20);
     const n2: ast.NodeIndex = @fromBackingInt(30);
-
-    path.push(n0);
-    path.push(n1);
-    path.push(n2);
+    var nodes = [_]ast.NodeIndex{ n0, n1, n2 };
+    var path = NodePath{ .items = &nodes, .len = nodes.len };
 
     try testing.expectEqual(@as(usize, 3), path.depth());
     try testing.expectEqual(n2, path.ancestor(0).?);
@@ -52,7 +48,7 @@ test "NodePath push/pop tracks depth, parent, and ancestors" {
     try testing.expectEqual(n0, it.next().?);
     try testing.expectEqual(@as(?ast.NodeIndex, null), it.next());
 
-    path.pop();
+    path.len -= 1;
     try testing.expectEqual(@as(usize, 2), path.depth());
     try testing.expectEqual(n1, path.ancestor(0).?);
     try testing.expectEqual(n0, path.parent().?);
@@ -360,7 +356,7 @@ const HookOrderCtx = struct {
         self: *HookOrderCtx,
         comptime _: ast.NodeTag,
         _: ast.NodeIndex,
-        _: ast.NodeData,
+        _: anytype,
     ) Allocator.Error!void {
         try self.log.append("ctx.enter");
     }
@@ -369,7 +365,7 @@ const HookOrderCtx = struct {
         self: *HookOrderCtx,
         comptime _: ast.NodeTag,
         _: ast.NodeIndex,
-        _: ast.NodeData,
+        _: anytype,
     ) Allocator.Error!void {
         try self.log.append("ctx.post_enter");
     }
@@ -378,7 +374,6 @@ const HookOrderCtx = struct {
         self: *HookOrderCtx,
         comptime _: ast.NodeTag,
         _: ast.NodeIndex,
-        _: ast.NodeData,
     ) void {
         self.log.append("ctx.exit") catch unreachable;
     }
@@ -467,7 +462,7 @@ const EnterCountingCtx = struct {
         self: *EnterCountingCtx,
         comptime _: ast.NodeTag,
         _: ast.NodeIndex,
-        _: ast.NodeData,
+        _: anytype,
     ) Allocator.Error!void {
         self.enters += 1;
     }
@@ -476,7 +471,6 @@ const EnterCountingCtx = struct {
         _: *EnterCountingCtx,
         comptime _: ast.NodeTag,
         _: ast.NodeIndex,
-        _: ast.NodeData,
     ) void {}
 };
 
@@ -562,15 +556,15 @@ const PathCheckVisitor = struct {
     fn check(index: ast.NodeIndex, ctx: *traverser.basic.Ctx) !void {
         try testing.expectEqual(@as(usize, 5), ctx.path.depth());
         try testing.expectEqual(index, ctx.path.ancestor(0).?);
-        try testing.expect(ctx.tree.data(ctx.path.parent().?) == .expression_statement);
-        try testing.expect(ctx.tree.data(ctx.path.ancestor(2).?) == .block_statement);
-        try testing.expect(ctx.tree.data(ctx.path.ancestor(3).?) == .block_statement);
-        try testing.expect(ctx.tree.data(ctx.path.ancestor(4).?) == .program);
+        try testing.expect(ctx.tree.tag(ctx.path.parent().?) == .expression_statement);
+        try testing.expect(ctx.tree.tag(ctx.path.ancestor(2).?) == .block_statement);
+        try testing.expect(ctx.tree.tag(ctx.path.ancestor(3).?) == .block_statement);
+        try testing.expect(ctx.tree.tag(ctx.path.ancestor(4).?) == .program);
 
         var it = ctx.path.ancestors();
         var last: ast.NodeIndex = undefined;
         while (it.next()) |ancestor| last = ancestor;
-        try testing.expect(ctx.tree.data(last) == .program);
+        try testing.expect(ctx.tree.tag(last) == .program);
     }
 };
 
@@ -593,7 +587,7 @@ const FoldVisitor = struct {
         index: ast.NodeIndex,
         ctx: *traverser.transform.Ctx,
     ) Action {
-        ctx.tree.setData(index, ctx.tree.data(expr.left));
+        ctx.tree.copyNode(index, expr.left);
         return .proceed;
     }
 
@@ -617,7 +611,7 @@ test "transform traverser walks the replacement after setData" {
 
     var replaced = false;
     var i: u32 = 0;
-    while (i < tree.nodes.len) : (i += 1) {
+    while (i < tree.nodes.items.len) : (i += 1) {
         const data = tree.data(@fromBackingInt(i));
         if (data == .binary_expression) return error.BinaryNodeSurvived;
         if (data == .numeric_literal) replaced = true;
@@ -642,7 +636,7 @@ const ExtrasGrowingVisitor = struct {
             self.grown = true;
             const span: ast.Span = .{ .start = 0, .end = 0 };
             for (0..512) |_| {
-                const node = try ctx.tree.addNode(.{ .null_literal = .{} }, span);
+                const node = try ctx.tree.addNode(.null_literal, .{}, span);
                 _ = try ctx.tree.addExtra(&.{node});
             }
         }

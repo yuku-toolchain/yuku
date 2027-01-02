@@ -1,111 +1,103 @@
-import type {
-  BindingFlagMap,
-  ExportKind,
-  ImportKind,
-  ModuleFlags,
-  ScopeKind,
-  Space,
-} from "../file/semantic";
-import type {
-  Comment,
-  Diagnostic,
-  Identifier,
-  JSXIdentifier,
-  Node,
-  Program,
-  TokenKindMap,
-  TokenList,
-} from "../types";
+import type { BindingFlagMap, ScopeKind, Space } from "../file/semantic";
+import type { Comment, Node, TokenKindMap } from "../types";
 import type { Dialect } from "./core";
 
-export interface Semantic {
-  scope: {
-    count: number;
-    kind(id: number): ScopeKind;
-    strict(id: number): boolean;
-    node(id: number): Node;
-    nodeIndex(id: number): number;
-    parentId(id: number): number | null;
-    hoistTargetId(id: number): number;
-    nextBodyId(id: number): number | null;
-  };
-  symbol: {
-    count: number;
-    name(id: number): string;
-    flags(id: number): number;
-    scopeId(id: number): number;
-    declCount(id: number): number;
-    declNode(id: number, index: number): Node;
-    declNodeIndex(id: number, index: number): number;
-  };
-  reference: {
-    count: number;
-    name(id: number): string;
-    scopeId(id: number): number;
-    node(id: number): Identifier | JSXIdentifier;
-    nodeIndex(id: number): number;
-    space(id: number): Space;
-    inTypePosition(id: number): boolean;
-    isWrite(id: number): boolean;
-    symbolId(id: number): number | null;
-  };
-  import: {
-    count: number;
-    kind(id: number): ImportKind;
-    symbolId(id: number): number | null;
-    name(id: number): string;
-    specifier(id: number): string;
-    typeOnly(id: number): boolean;
-    phase(id: number): "source" | "defer" | null;
-    node(id: number): Node;
-    scopeId(id: number): number | null;
-  };
-  export: {
-    count: number;
-    kind(id: number): ExportKind;
-    typeOnly(id: number): boolean;
-    name(id: number): string;
-    fromName(id: number): string;
-    specifier(id: number): string;
-    symbolId(id: number): number | null;
-    node(id: number): Node;
-  };
-  moduleFlags: ModuleFlags;
-  nodeScope(index: number): number;
+type Rows<T> = { readonly count: number } & {
+  readonly [Key in keyof T]: (index: number) => T[Key];
+};
+
+export type ScopeRows = Rows<{
+  node: number;
+  parent: number | null;
+  hoistTarget: number;
+  kind: ScopeKind;
+  strict: boolean;
+  symbols: number | null;
+}>;
+
+export type SymbolRows = Rows<{
+  name: string;
+  flags: number;
+  scope: number;
+  sibling: number | null;
+  firstUse: number | null;
+}>;
+
+export type ReferenceRows = Rows<{
+  name: string;
+  scope: number;
+  node: number;
+  symbol: number | null;
+  write: boolean;
+  space: Space;
+  typePosition: boolean;
+  nextUse: number | null;
+}>;
+
+export type RangeRows = Rows<{ start: number; len: number }>;
+export type TokenRows = Rows<{ start: number; end: number; tag: number; flags: number }>;
+export declare const SECTIONS: {
+  readonly nodes: number;
+  readonly extras: number;
+  readonly comments: number;
+  readonly tokens: number;
+  readonly scopes: number;
+  readonly nextBodies: number;
+  readonly names: number;
+  readonly symbols: number;
+  readonly declRanges: number;
+  readonly declNodes: number;
+  readonly references: number;
+  readonly nodeScopes: number;
+  readonly pool: number;
+};
+export declare const ROWS: {
+  comments: new (
+    words: Int32Array,
+    texts: { text(start: number, end: number): string },
+  ) => Rows<Required<Comment> & { node: number }>;
+  tokens: new (words: Int32Array) => TokenRows;
+  scopes: new (words: Int32Array) => ScopeRows;
+  symbols: new (words: Int32Array, names: readonly string[]) => SymbolRows;
+  declRanges: new (words: Int32Array) => RangeRows;
+  references: new (words: Int32Array, names: readonly string[]) => ReferenceRows;
+};
+
+export declare function textOf(source: string, pool: string, start: number, end: number): string;
+
+export interface EncodedTree {
+  readonly nodes: Int32Array;
+  readonly extras: Int32Array;
+  readonly pool: string;
+  readonly source: string;
+  readonly isTs: boolean;
+  readonly dialect: Dialect | null;
+  readonly attached: ReadonlyMap<number, Comment[]> | null;
+  readonly kept: (Node | undefined)[] | null;
+  readonly indexes: Map<Node, number> | null;
 }
 
-export interface Decoded {
-  untouched(): boolean;
-  program(): Program;
-  tokens(): TokenList | null;
-  comments(): readonly Comment[];
-  diagnostics(): Diagnostic[];
-  semantic(): Semantic | null;
-  nodeOf(index: number): Node;
-  indexOf(node: Node): number | undefined;
-  parentIndex(index: number): number;
-}
-
-export interface EncodedNodes {
-  nodes: Int32Array;
-  extras: Int32Array;
-  objects: (Node | undefined)[];
-}
-
-export declare function decode(
-  buffer: ArrayBuffer,
-  source: string,
-  path: string | null,
-  encoded?: EncodedNodes,
-  dialect?: Dialect | null,
-): Decoded;
-export declare function decodeDiagnostics(
-  buffer: ArrayBuffer,
-  offset: number,
-  count: number,
-  path: string | null,
-): Diagnostic[];
+export declare function decodeNode(tree: EncodedTree, index: number): Node;
 /** Every token kind by name. */
 export declare const TokenKind: TokenKindMap;
 export type TokenKind = TokenKindMap[keyof TokenKindMap];
+export declare const TokenMask: {
+  readonly IsNumericLiteral: number;
+  readonly IsBinaryOp: number;
+  readonly IsLogicalOp: number;
+  readonly IsUnaryOp: number;
+  readonly IsAssignmentOp: number;
+  readonly IsIdentifierLike: number;
+  readonly IsUnconditionallyReserved: number;
+  readonly IsStrictModeReserved: number;
+  readonly IsKeyword: number;
+  readonly PrecShift: number;
+  readonly PrecOverlap: number;
+};
+export declare const TokenFlag: {
+  readonly LineTerminatorBefore: number;
+  readonly InvalidEscape: number;
+  readonly Escaped: number;
+  readonly LoneSurrogates: number;
+};
 export declare const BindingFlags: BindingFlagMap;

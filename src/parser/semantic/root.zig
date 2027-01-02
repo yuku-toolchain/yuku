@@ -14,6 +14,7 @@ pub const Symbol = binder.Symbol;
 pub const SymbolId = binder.SymbolId;
 pub const Reference = binder.Reference;
 pub const ReferenceId = binder.ReferenceId;
+pub const Range = binder.Range;
 pub const Scope = scope.Scope;
 pub const ScopeId = scope.ScopeId;
 pub const ScopeTree = scope.ScopeTree;

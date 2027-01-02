@@ -51,15 +51,15 @@ test("grown memory is released once it stops growing for ten seconds", () => {
   Date.now = () => clock;
   const bytesOf = (instance: WebAssembly.Instance) =>
     (instance.exports.memory as WebAssembly.Memory).buffer.byteLength;
-  const large = "a = b + c;\n".repeat(100_000);
+  const large = "a = b + c;\n".repeat(150_000);
   try {
-    expect(parse(large, { core }).program.body).toHaveLength(100_000);
+    expect(parse(large, { core }).program.body).toHaveLength(150_000);
     expect(made).toHaveLength(1);
     expect(bytesOf(made[0]!)).toBeGreaterThan(128 * 1024 * 1024);
 
     for (let round = 0; round < 3; round++) {
       expect(parse("a;", { core }).program.body).toHaveLength(1);
-      expect(parse(large, { core }).program.body).toHaveLength(100_000);
+      expect(parse(large, { core }).program.body).toHaveLength(150_000);
     }
     expect(made).toHaveLength(1);
 

@@ -47,7 +47,12 @@ pub inline fn parseExpression(
     min_precedence: u8,
     options: ParseExpressionOptions,
 ) Error!?ast.NodeIndex {
-    return parseExpressionFrom(parser, {}, min_precedence, options);
+    if (!parser.at(.identifier) or comptime dialect.has(.expression) or dialect.has(.operator)) {
+        return parseExpressionFrom(parser, {}, min_precedence, options);
+    }
+    const name = try literals.parseIdentifier(parser) orelse return null;
+    if (parser.current_token.tag.precedence() == 0) return name;
+    return parseExpressionFrom(parser, name, min_precedence, options);
 }
 
 pub fn parseExpressionFrom(
@@ -63,6 +68,7 @@ pub fn parseExpressionFrom(
     else
         first;
     const is_ts = parser.tree.isTs();
+    var left_precedence = maxLeftPrecedence(parser.tree.tag(left));
 
     while (true) {
         if (comptime dialect.has(.operator)) {
@@ -70,6 +76,7 @@ pub fn parseExpressionFrom(
                 .decline => {},
                 .node => |node| {
                     left = node;
+                    left_precedence = maxLeftPrecedence(parser.tree.tag(left));
                     continue;
                 },
                 .failed => return null,
@@ -78,11 +85,12 @@ pub fn parseExpressionFrom(
         }
 
         const current_token = parser.current_token;
+        const tag = current_token.tag;
+        const infix_precedence = tag.precedence();
+        if (infix_precedence == 0) break;
 
         // `f<T>(x)` binds as a call before the precedence gate can read a relational `f < T`
-        if (is_ts and ts_types.isAngleOpen(current_token.tag) and
-            maxLeftPrecedence(parser.tree.data(left)) >= Precedence.Call)
-        {
+        if (is_ts and ts_types.isAngleOpen(tag) and left_precedence >= Precedence.Call) {
             if (try ts.parseTypeArgumentedCallOrInstantiation(parser, left)) |node| {
                 left = node;
                 continue;
@@ -90,30 +98,27 @@ pub fn parseExpressionFrom(
             if (parser.current_token.span.start != current_token.span.start) return null;
         }
 
-        const infix_precedence = current_token.tag.precedence();
-        if (infix_precedence < min_precedence or infix_precedence == 0) break;
-        if (!isInfix(current_token, is_ts)) break;
-
         // `a++()` and `() => {}()` stop here and surface as a missing semicolon
-        if (infix_precedence > maxLeftPrecedence(parser.tree.data(left))) break;
+        if (infix_precedence < min_precedence or infix_precedence > left_precedence) break;
 
-        if (current_token.tag == .in and !options.allow_in) break;
-
-        const tag = current_token.tag;
-        left = try (if (tag == .dot)
-            parseStaticMemberExpression(parser, left)
-        else if (tag == .left_paren)
-            parseCallExpression(parser, left, false, .null)
-        else if (tag == .left_bracket)
-            parseComputedMemberExpression(parser, left, false)
-        else if (tag.isBinaryOperator())
-            parseBinaryExpression(parser, infix_precedence, left, options)
-        else if (tag.isLogicalOperator())
-            parseLogicalExpression(parser, infix_precedence, left, options)
-        else if (tag.isAssignmentOperator())
-            parseAssignmentExpression(parser, infix_precedence, left, options)
-        else
-            parseInfix(parser, infix_precedence, left, options)) orelse return null;
+        if (tag == .dot) {
+            left = try parseStaticMemberExpression(parser, left) orelse return null;
+        } else if (tag == .left_paren) {
+            left = try parseCallExpression(parser, left, false, .null) orelse return null;
+        } else if (tag == .left_bracket) {
+            left = try parseComputedMemberExpression(parser, left, false) orelse return null;
+        } else {
+            if (!isInfix(current_token, is_ts) or (tag == .in and !options.allow_in)) break;
+            left = try (if (tag.isBinaryOperator())
+                parseBinaryExpression(parser, infix_precedence, left, options)
+            else if (tag.isLogicalOperator())
+                parseLogicalExpression(parser, infix_precedence, left, options)
+            else if (tag.isAssignmentOperator())
+                parseAssignmentExpression(parser, infix_precedence, left, options)
+            else
+                parseInfix(parser, infix_precedence, left, options)) orelse return null;
+            left_precedence = maxLeftPrecedence(parser.tree.tag(left));
+        }
     }
 
     return left;
@@ -196,7 +201,7 @@ fn parseInfix(
                 });
             }
             const start = parser.tree.span(left).start;
-            if (parser.tree.data(left) != .identifier_reference) return parser.fail(
+            if (parser.tree.tag(left) != .identifier_reference) return parser.fail(
                 parser.tree.span(left),
                 "Unexpected token '=>'",
                 .{ .help = "An arrow function takes an identifier or a parenthesized" ++
@@ -250,8 +255,8 @@ inline fn parsePrimaryExpression(parser: *Parser, precedence: u8) Error!?ast.Nod
         },
         .string_literal => literals.parseStringLiteral(parser),
         .true, .false => literals.parseBooleanLiteral(parser),
-        .null_literal => parser.leaf(.{ .null_literal = .{} }),
-        .this => parser.leaf(.{ .this_expression = .{} }),
+        .null_literal => parser.leaf(.null_literal, .{}),
+        .this => parser.leaf(.this_expression, .{}),
         .super => parseSuperExpression(parser),
         .slash, .slash_assign => literals.parseRegExpLiteral(parser),
         .template_head => literals.parseTemplateLiteral(parser, false),
@@ -376,11 +381,11 @@ fn parseAsyncFunctionOrArrow(
             return ts.parseArrow(parser, true, start, .{ .allow_in = options.allow_in }, false);
         }
 
-        return try parser.finish(start, .{ .call_expression = .{
+        return try parser.finish(start, .call_expression, .{
             .callee = async_id,
             .arguments = cover.elements,
             .optional = false,
-        } });
+        });
     }
 
     if (parser.tree.isTs() and next.tag == .less_than and precedence <= Precedence.Assignment) {
@@ -441,10 +446,10 @@ fn parseUnaryExpression(parser: *Parser) Error!?ast.NodeIndex {
         );
     }
 
-    return try parser.tree.addNode(.{ .unary_expression = .{
+    return try parser.tree.addNode(.unary_expression, .{
         .argument = argument,
         .operator = ast.UnaryOperator.fromToken(operator_token.tag),
-    } }, span);
+    }, span);
 }
 
 fn parseAwaitExpression(parser: *Parser) Error!?ast.NodeIndex {
@@ -462,7 +467,7 @@ fn parseAwaitExpression(parser: *Parser) Error!?ast.NodeIndex {
         );
     }
 
-    return try parser.tree.addNode(.{ .await_expression = .{ .argument = argument } }, span);
+    return try parser.tree.addNode(.await_expression, .{ .argument = argument }, span);
 }
 
 fn parseYieldExpression(parser: *Parser, options: ParseExpressionOptions) Error!?ast.NodeIndex {
@@ -488,7 +493,8 @@ fn parseYieldExpression(parser: *Parser, options: ParseExpressionOptions) Error!
         return parser.failExpected("Expected an expression after 'yield*'", .{});
     }
     return try parser.tree.addNode(
-        .{ .yield_expression = .{ .argument = argument, .delegate = delegate } },
+        .yield_expression,
+        .{ .argument = argument, .delegate = delegate },
         .{ .start = start, .end = end },
     );
 }
@@ -505,7 +511,7 @@ fn parseSuperExpression(parser: *Parser) Error!?ast.NodeIndex {
                 " 'super[name]'" },
         ),
     }
-    return try parser.tree.addNode(.{ .super = .{} }, span);
+    return try parser.tree.addNode(.super, .{}, span);
 }
 
 fn parseImportExpression(parser: *Parser) Error!?ast.NodeIndex {
@@ -558,8 +564,9 @@ fn parseMetaProperty(
     }
 
     const property = try literals.parseIdentifierName(parser) orelse return null;
-    return try parser.finish(parser.tree.span(meta).start, .{
-        .meta_property = .{ .meta = meta, .property = property },
+    return try parser.finish(parser.tree.span(meta).start, .meta_property, .{
+        .meta = meta,
+        .property = property,
     });
 }
 
@@ -625,7 +632,7 @@ fn parseNewExpression(parser: *Parser) Error!?ast.NodeIndex {
         };
     }
 
-    if (parser.tree.data(callee) == .super) {
+    if (parser.tree.tag(callee) == .super) {
         return parser.fail(
             parser.tree.span(callee),
             "'super' cannot be the target of a 'new' expression",
@@ -634,7 +641,7 @@ fn parseNewExpression(parser: *Parser) Error!?ast.NodeIndex {
     }
 
     var end = parser.tree.span(if (type_arguments != .null) type_arguments else callee).end;
-    var arguments: ast.IndexRange = .empty;
+    var arguments: ast.NodeList = .empty;
     if (parser.at(.left_paren)) {
         arguments = try parseArguments(
             parser,
@@ -643,11 +650,11 @@ fn parseNewExpression(parser: *Parser) Error!?ast.NodeIndex {
         end = parser.prev_token_end;
     }
 
-    return try parser.tree.addNode(.{ .new_expression = .{
+    return try parser.tree.addNode(.new_expression, .{
         .callee = callee,
         .arguments = arguments,
         .type_arguments = type_arguments,
-    } }, .{ .start = start, .end = end });
+    }, .{ .start = start, .end = end });
 }
 
 fn parseUpdateExpression(parser: *Parser, prefix: bool, left: ast.NodeIndex) Error!?ast.NodeIndex {
@@ -664,7 +671,7 @@ fn parseUpdateExpression(parser: *Parser, prefix: bool, left: ast.NodeIndex) Err
     if (!isSimpleAssignmentTarget(parser, unwrapped)) {
         return parser.fail(
             argument_span,
-            if (parser.tree.data(unwrapped) == .chain_expression)
+            if (parser.tree.tag(unwrapped) == .chain_expression)
                 "The operand of an increment or decrement operator may not be an optional" ++
                     " property access"
             else
@@ -679,11 +686,11 @@ fn parseUpdateExpression(parser: *Parser, prefix: bool, left: ast.NodeIndex) Err
     else
         .{ .start = argument_span.start, .end = operator_token.span.end };
 
-    return try parser.tree.addNode(.{ .update_expression = .{
+    return try parser.tree.addNode(.update_expression, .{
         .argument = unwrapped,
         .operator = ast.UpdateOperator.fromToken(operator_token.tag),
         .prefix = prefix,
-    } }, span);
+    }, span);
 }
 
 fn parseBinaryExpression(
@@ -699,12 +706,14 @@ fn parseBinaryExpression(
     const next_precedence = if (operator == .exponent) precedence else precedence + 1;
 
     const right = try parseExpression(parser, next_precedence, options) orelse return null;
-    if (parser.tree.data(right) == .private_identifier) {
+    if (parser.tree.tag(right) == .private_identifier) {
         try reportStrayPrivateIdentifier(parser, right);
     }
 
-    return try parser.finish(parser.tree.span(left).start, .{
-        .binary_expression = .{ .left = left, .right = right, .operator = operator },
+    return try parser.finish(parser.tree.span(left).start, .binary_expression, .{
+        .left = left,
+        .right = right,
+        .operator = operator,
     });
 }
 
@@ -723,13 +732,13 @@ fn parseLogicalExpression(
         .end = parser.tree.span(right).end,
     };
 
-    const left_data = parser.tree.data(left);
-    const nested = if (left_data == .logical_expression) left_data else parser.tree.data(right);
-    if (nested == .logical_expression) {
+    const is_left_nested = parser.tree.tag(left) == .logical_expression;
+    const nested = if (is_left_nested) left else right;
+    if (parser.tree.tag(nested) == .logical_expression) {
         const is_nullish = operator == .nullish_coalescing;
-        const nested_operator = nested.logical_expression.operator;
+        const nested_operator = parser.tree.get(.logical_expression, nested).operator;
         if (is_nullish != (nested_operator == .nullish_coalescing)) {
-            const first, const second = if (left_data == .logical_expression)
+            const first, const second = if (is_left_nested)
                 .{ nested_operator, operator }
             else
                 .{ operator, nested_operator };
@@ -745,7 +754,8 @@ fn parseLogicalExpression(
     }
 
     return try parser.tree.addNode(
-        .{ .logical_expression = .{ .left = left, .right = right, .operator = operator } },
+        .logical_expression,
+        .{ .left = left, .right = right, .operator = operator },
         span,
     );
 }
@@ -766,8 +776,8 @@ fn parseSequenceExpression(
         try expressions.append(last);
     }
 
-    return try parser.finish(parser.tree.span(left).start, .{
-        .sequence_expression = .{ .expressions = try expressions.finish() },
+    return try parser.finish(parser.tree.span(left).start, .sequence_expression, .{
+        .expressions = try expressions.finish(),
     });
 }
 
@@ -791,7 +801,7 @@ fn parseAssignmentExpression(
 
         try parser.report(
             left_span,
-            if (parser.tree.data(static_semantics.unwrapParens(&parser.tree, left)) ==
+            if (parser.tree.tag(static_semantics.unwrapParens(&parser.tree, left)) ==
                 .chain_expression)
                 "The left-hand side of an assignment expression may not be an optional" ++
                     " property access"
@@ -809,8 +819,10 @@ fn parseAssignmentExpression(
     const right = try parseExpression(parser, precedence, options) orelse return null;
     parser.state.stripped_paren = saved_stripped_paren;
 
-    return try parser.finish(left_span.start, .{
-        .assignment_expression = .{ .left = target, .right = right, .operator = operator },
+    return try parser.finish(left_span.start, .assignment_expression, .{
+        .left = target,
+        .right = right,
+        .operator = operator,
     });
 }
 
@@ -839,30 +851,30 @@ fn parseConditionalExpression(
     // the alternate is AssignmentExpression[?In] and right associative
     const alternate = try parseExpression(parser, precedence, options) orelse return null;
 
-    return try parser.finish(start, .{ .conditional_expression = .{
+    return try parser.finish(start, .conditional_expression, .{
         .@"test" = @"test",
         .consequent = consequent,
         .alternate = alternate,
-    } });
+    });
 }
 
 pub fn isSimpleAssignmentTarget(parser: *Parser, index: ast.NodeIndex) bool {
-    return switch (parser.tree.data(index)) {
+    return switch (parser.tree.tag(index)) {
         .identifier_reference, .binding_identifier => true,
-        .member_expression => |member| !member.optional,
+        .member_expression => !parser.tree.get(.member_expression, index).optional,
         inline .parenthesized_expression,
         .ts_non_null_expression,
         .ts_as_expression,
         .ts_satisfies_expression,
         .ts_type_assertion,
-        => |wrapper| isSimpleAssignmentTarget(parser, wrapper.expression),
+        => |tag| isSimpleAssignmentTarget(parser, parser.tree.get(tag, index).expression),
         else => false,
     };
 }
 
 pub fn parseArrayExpression(parser: *Parser) Error!?ast.NodeIndex {
     const array = try grammar.parseBracketed(parser, .array) orelse return null;
-    return try parser.finish(array.start, .{ .array_expression = .{ .elements = array.elements } });
+    return try parser.finish(array.start, .array_expression, .{ .elements = array.elements });
 }
 
 inline fn parseStaticMemberExpression(
@@ -885,13 +897,11 @@ inline fn parseMemberProperty(
         break :name try literals.addIdentifierName(parser, token);
     } else try parsePrivateMemberProperty(parser) orelse return null;
 
-    return try parser.finish(parser.tree.span(object_node).start, .{
-        .member_expression = .{
-            .object = object_node,
-            .property = property,
-            .computed = false,
-            .optional = optional,
-        },
+    return try parser.finish(parser.tree.span(object_node).start, .member_expression, .{
+        .object = object_node,
+        .property = property,
+        .computed = false,
+        .optional = optional,
     });
 }
 
@@ -920,12 +930,12 @@ fn parseComputedMemberExpression(
     }
     try parser.advance() orelse return null;
 
-    return try parser.finish(parser.tree.span(object_node).start, .{ .member_expression = .{
+    return try parser.finish(parser.tree.span(object_node).start, .member_expression, .{
         .object = object_node,
         .property = property,
         .computed = true,
         .optional = optional,
-    } });
+    });
 }
 
 pub fn parseCallExpression(
@@ -937,15 +947,15 @@ pub fn parseCallExpression(
     const arguments = try parseArguments(parser, "Expected ')' to close the call arguments") orelse
         return null;
 
-    return try parser.finish(parser.tree.span(callee_node).start, .{ .call_expression = .{
+    return try parser.finish(parser.tree.span(callee_node).start, .call_expression, .{
         .callee = callee_node,
         .arguments = arguments,
         .optional = optional,
         .type_arguments = type_arguments,
-    } });
+    });
 }
 
-fn parseArguments(parser: *Parser, comptime message: []const u8) Error!?ast.IndexRange {
+fn parseArguments(parser: *Parser, comptime message: []const u8) Error!?ast.NodeList {
     const open_paren = parser.current_token.span;
     _ = try parser.take(.left_paren) orelse return null;
 
@@ -971,7 +981,7 @@ fn parseArguments(parser: *Parser, comptime message: []const u8) Error!?ast.Inde
 pub fn parseSpreadElement(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.spread) orelse return null;
     const argument = try parseAssignment(parser) orelse return null;
-    return try parser.finish(start, .{ .spread_element = .{ .argument = argument } });
+    return try parser.finish(start, .spread_element, .{ .argument = argument });
 }
 
 pub fn parseTaggedTemplateExpression(
@@ -986,11 +996,11 @@ pub fn parseTaggedTemplateExpression(
     else
         try literals.parseTemplateLiteral(parser, true) orelse return null;
 
-    return try parser.finish(start, .{ .tagged_template_expression = .{
+    return try parser.finish(start, .tagged_template_expression, .{
         .tag = tag_node,
         .quasi = quasi,
         .type_arguments = type_arguments,
-    } });
+    });
 }
 
 fn parseOptionalChain(parser: *Parser, left: ast.NodeIndex) Error!?ast.NodeIndex {
@@ -1036,7 +1046,7 @@ fn parseOptionalChain(parser: *Parser, left: ast.NodeIndex) Error!?ast.NodeIndex
         }
     }
 
-    return try parser.finish(chain_start, .{ .chain_expression = .{ .expression = expr } });
+    return try parser.finish(chain_start, .chain_expression, .{ .expression = expr });
 }
 
 // caller already consumed the `?.`
@@ -1121,8 +1131,8 @@ pub fn parseLeftHandSideExpression(
     return expr;
 }
 
-inline fn maxLeftPrecedence(data: ast.NodeData) u8 {
-    return switch (data) {
+inline fn maxLeftPrecedence(tag: ast.NodeTag) u8 {
+    return switch (tag) {
         .arrow_function_expression,
         .yield_expression,
         .conditional_expression,

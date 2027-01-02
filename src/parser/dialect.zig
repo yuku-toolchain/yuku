@@ -100,12 +100,12 @@ pub inline fn at(
 pub inline fn claim(comptime position: Position, inner: *core.Parser, args: anytype) Error!Claim {
     if (!inner.options.dialect) return .decline;
     const token_start = inner.current_token.span.start;
-    const nodes_len = inner.tree.nodes.len;
+    const nodes_len = inner.tree.nodes.items.len;
     var parser: Parser = .{ .inner = inner };
     const result = try @call(.auto, @field(Bound, @tagName(position)), .{&parser} ++ args);
     switch (result) {
         .decline => std.debug.assert(inner.current_token.span.start == token_start and
-            inner.tree.nodes.len == nodes_len),
+            inner.tree.nodes.items.len == nodes_len),
         .node => |node| std.debug.assert(@backingInt(node) >= nodes_len),
         .failed => std.debug.assert(inner.diagnostics.items.len > 0),
         .end => std.debug.assert(position == .operator),
@@ -230,21 +230,21 @@ pub const Parser = struct {
             std.debug.assert(p.tree().span(child).start >= span.start);
             std.debug.assert(p.tree().span(child).end <= span.end);
         };
-        return p.tree().addNode(.{ .dialect = .{
+        return p.tree().addNode(.dialect, .{
             .kind = kind,
             .children = try p.tree().addExtra(children),
             .text = if (node_shape.text) p.tree().sourceSlice(span.start, span.end) else .empty,
-        } }, span);
+        }, span);
     }
 
     /// The source text in a non-empty `span` as JSX text.
     pub fn addJsxText(p: *const Parser, span: ast.Span) Allocator.Error!NodeIndex {
         std.debug.assert(span.start < span.end);
         const value = p.inner.jsxValue(span.start, span.end) catch |err| return @errorCast(err);
-        return p.tree().addNode(.{ .jsx_text = .{
+        return p.tree().addNode(.jsx_text, .{
             .value = value,
             .raw = p.tree().sourceSlice(span.start, span.end),
-        } }, span);
+        }, span);
     }
 
     /// Records a comment where the standard grammar reads none, as in text, in source order.

@@ -84,23 +84,23 @@ fn isPhaseImportBinding(parser: *Parser, next: Token) bool {
 fn parseImportSource(
     parser: *Parser,
     start: u32,
-    specifiers: ast.IndexRange,
+    specifiers: ast.NodeList,
     phase: ?ast.ImportPhase,
     import_kind: ast.ImportOrExportKind,
 ) Error!?ast.NodeIndex {
     const source = try parseModuleSpecifier(parser) orelse return null;
     const attributes = try parseWithClause(parser, .statement);
 
-    return parser.finishStatement(start, .{ .import_declaration = .{
+    return parser.finishStatement(start, .import_declaration, .{
         .specifiers = specifiers,
         .source = source,
         .attributes = attributes,
         .phase = phase,
         .import_kind = import_kind,
-    } });
+    });
 }
 
-fn parseImportClause(parser: *Parser, import_kind: ast.ImportOrExportKind) Error!?ast.IndexRange {
+fn parseImportClause(parser: *Parser, import_kind: ast.ImportOrExportKind) Error!?ast.NodeList {
     if (parser.at(.left_brace)) return parseNamedImports(parser);
 
     const specifiers = parser.list();
@@ -110,7 +110,8 @@ fn parseImportClause(parser: *Parser, import_kind: ast.ImportOrExportKind) Error
     if (!parser.at(.star)) {
         const local = try literals.parseBindingIdentifier(parser) orelse return null;
         default_import = try parser.tree.addNode(
-            .{ .import_default_specifier = .{ .local = local } },
+            .import_default_specifier,
+            .{ .local = local },
             parser.tree.span(local),
         );
         try specifiers.append(default_import);
@@ -125,8 +126,8 @@ fn parseImportClause(parser: *Parser, import_kind: ast.ImportOrExportKind) Error
             "Write a namespace import as '* as name'",
         )) return null;
         const local = try literals.parseBindingIdentifier(parser) orelse return null;
-        try specifiers.append(try parser.finish(start, .{
-            .import_namespace_specifier = .{ .local = local },
+        try specifiers.append(try parser.finish(start, .import_namespace_specifier, .{
+            .local = local,
         }));
     } else if (parser.at(.left_brace)) {
         const named = try parseNamedImports(parser) orelse return null;
@@ -148,7 +149,7 @@ fn parseImportClause(parser: *Parser, import_kind: ast.ImportOrExportKind) Error
     return try specifiers.finish();
 }
 
-fn parseNamedImports(parser: *Parser) Error!?ast.IndexRange {
+fn parseNamedImports(parser: *Parser) Error!?ast.NodeList {
     _ = try parser.take(.left_brace) orelse return null;
 
     const specifiers = parser.list();
@@ -178,15 +179,15 @@ fn parseImportSpecifier(parser: *Parser) Error!?ast.NodeIndex {
 
     try literals.validateIdentifier(parser, "an imported binding", parts.name_token);
 
-    const local = try parser.tree.addNode(.{
-        .binding_identifier = .{ .name = name_data.identifier_name.name },
+    const local = try parser.tree.addNode(.binding_identifier, .{
+        .name = name_data.identifier_name.name,
     }, name_span);
 
-    return try parser.finish(start, .{ .import_specifier = .{
+    return try parser.finish(start, .import_specifier, .{
         .imported = if (parts.property_name != .null) parts.property_name else parts.name,
         .local = local,
         .import_kind = parts.kind,
-    } });
+    });
 }
 
 // property_name is the imported name for imports and the local name for exports
@@ -213,7 +214,7 @@ fn parseSpecifierParts(parser: *Parser) Error!?SpecifierParts {
 
     if (parser.tree.isTs() and
         first_token.tag == .type and
-        parser.tree.data(first) == .identifier_name)
+        parser.tree.tag(first) == .identifier_name)
     {
         if (parser.at(.as)) {
             const first_as_token = parser.current_token;
@@ -298,9 +299,7 @@ pub fn parseExportDeclaration(parser: *Parser) Error!?ast.NodeIndex {
 fn parseTSExportAssignment(parser: *Parser, start: u32) Error!?ast.NodeIndex {
     _ = try parser.take(.assign) orelse return null;
     const expression = try expressions.parseAssignment(parser) orelse return null;
-    return parser.finishStatement(start, .{
-        .ts_export_assignment = .{ .expression = expression },
-    });
+    return parser.finishStatement(start, .ts_export_assignment, .{ .expression = expression });
 }
 
 fn parseTSNamespaceExportDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex {
@@ -310,7 +309,7 @@ fn parseTSNamespaceExportDeclaration(parser: *Parser, start: u32) Error!?ast.Nod
     }
 
     const id = try literals.parseIdentifierName(parser) orelse return null;
-    return parser.finishStatement(start, .{ .ts_namespace_export_declaration = .{ .id = id } });
+    return parser.finishStatement(start, .ts_namespace_export_declaration, .{ .id = id });
 }
 
 fn parseExportDefaultDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex {
@@ -365,9 +364,7 @@ fn parseExportDefaultDeclaration(parser: *Parser, start: u32) Error!?ast.NodeInd
     } orelse return null;
 
     if (is_expression) try parser.eatSemicolon() orelse return null;
-    return try parser.finish(start, .{
-        .export_default_declaration = .{ .declaration = declaration },
-    });
+    return try parser.finish(start, .export_default_declaration, .{ .declaration = declaration });
 }
 
 // caller already consumed `export` and any `type`
@@ -392,12 +389,12 @@ fn parseExportAllDeclaration(
     const source = try parseModuleSpecifier(parser) orelse return null;
     const attributes = try parseWithClause(parser, .statement);
 
-    return parser.finishStatement(start, .{ .export_all_declaration = .{
+    return parser.finishStatement(start, .export_all_declaration, .{
         .exported = exported,
         .source = source,
         .attributes = attributes,
         .export_kind = export_kind,
-    } });
+    });
 }
 
 // caller already consumed `export` and any `type`
@@ -425,7 +422,7 @@ fn parseExportNamedFromClause(
     const specifiers = try list.finish();
 
     var source: ast.NodeIndex = .null;
-    var attributes: ast.IndexRange = .empty;
+    var attributes: ast.NodeList = .empty;
     if (try parser.eat(.from) orelse return null) {
         source = try parseModuleSpecifier(parser) orelse return null;
         attributes = try parseWithClause(parser, .statement);
@@ -433,13 +430,13 @@ fn parseExportNamedFromClause(
         try resolveLocalExportSpecifiers(parser, specifiers, first_tags.items());
     }
 
-    return parser.finishStatement(start, .{ .export_named_declaration = .{
+    return parser.finishStatement(start, .export_named_declaration, .{
         .declaration = .null,
         .specifiers = specifiers,
         .source = source,
         .attributes = attributes,
         .export_kind = export_kind,
-    } });
+    });
 }
 
 fn parseExportWithDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex {
@@ -483,7 +480,7 @@ fn parseExportWithDeclaration(parser: *Parser, start: u32) Error!?ast.NodeIndex 
         else => return parser.failExpected(missing_declaration, .{}),
     } orelse return null;
 
-    if (parser.tree.data(declaration) == .import_declaration) {
+    if (parser.tree.tag(declaration) == .import_declaration) {
         std.debug.assert(is_ts);
         try parser.report(
             parser.tree.span(declaration),
@@ -501,17 +498,17 @@ fn addExportNamedDeclaration(
     declaration: ast.NodeIndex,
     export_kind: ast.ImportOrExportKind,
 ) Error!ast.NodeIndex {
-    return parser.finish(start, .{ .export_named_declaration = .{
+    return parser.finish(start, .export_named_declaration, .{
         .declaration = declaration,
         .specifiers = .empty,
         .source = .null,
         .attributes = .empty,
         .export_kind = export_kind,
-    } });
+    });
 }
 
-pub fn parseExportDecorated(parser: *Parser, decorators: ast.IndexRange) Error!?ast.NodeIndex {
-    std.debug.assert(decorators.len > 0);
+pub fn parseExportDecorated(parser: *Parser, decorators: ast.NodeList) Error!?ast.NodeIndex {
+    std.debug.assert(decorators != .empty);
     const start = try parser.take(.@"export") orelse return null;
     const is_default = try parser.eat(.default) orelse return null;
 
@@ -519,7 +516,7 @@ pub fn parseExportDecorated(parser: *Parser, decorators: ast.IndexRange) Error!?
     if (parser.at(.at)) {
         class_decorators = try class.parseDecorators(parser, decorators) orelse return null;
         try parser.report(
-            parser.tree.span(parser.tree.extra(class_decorators)[decorators.len]),
+            parser.tree.span(parser.tree.extra(class_decorators)[parser.tree.extra(decorators).len]),
             "Decorators may not appear after 'export' or 'export default' if they " ++
                 "also appear before 'export'",
             .{ .help = "Keep the decorators on one side of 'export'" },
@@ -537,9 +534,7 @@ pub fn parseExportDecorated(parser: *Parser, decorators: ast.IndexRange) Error!?
     ) orelse return null;
 
     if (!is_default) return try addExportNamedDeclaration(parser, start, declaration, .value);
-    return try parser.finish(start, .{
-        .export_default_declaration = .{ .declaration = declaration },
-    });
+    return try parser.finish(start, .export_default_declaration, .{ .declaration = declaration });
 }
 
 fn exportKindForDeclaration(parser: *Parser, declaration: ast.NodeIndex) ast.ImportOrExportKind {
@@ -559,11 +554,11 @@ fn exportKindForDeclaration(parser: *Parser, declaration: ast.NodeIndex) ast.Imp
 
 fn resolveLocalExportSpecifiers(
     parser: *Parser,
-    specifiers: ast.IndexRange,
+    specifiers: ast.NodeList,
     first_tags: []const ast.NodeIndex,
 ) Error!void {
     for (parser.tree.extra(specifiers), first_tags) |node, first_tag| {
-        const specifier = parser.tree.data(node).export_specifier;
+        const specifier = parser.tree.get(.export_specifier, node);
         const local_data = parser.tree.data(specifier.local);
         const local_span = parser.tree.span(specifier.local);
 
@@ -587,8 +582,8 @@ fn resolveLocalExportSpecifiers(
 
         if (local_data == .identifier_name) {
             std.debug.assert(specifier.local != specifier.exported);
-            parser.tree.setData(specifier.local, .{
-                .identifier_reference = .{ .name = local_data.identifier_name.name },
+            try parser.tree.setData(specifier.local, .identifier_reference, .{
+                .name = local_data.identifier_name.name,
             });
         }
     }
@@ -602,13 +597,13 @@ fn parseExportSpecifier(parser: *Parser) Error!?ast.NodeIndex {
     const local = if (parts.property_name != .null)
         parts.property_name
     else
-        try parser.tree.addNode(parser.tree.data(exported), parser.tree.span(exported));
+        try parser.tree.append(parser.tree.nodes.items[@backingInt(exported)]);
 
-    return try parser.finish(start, .{ .export_specifier = .{
+    return try parser.finish(start, .export_specifier, .{
         .local = local,
         .exported = exported,
         .export_kind = parts.kind,
-    } });
+    });
 }
 
 fn parseModuleExportName(parser: *Parser) Error!?ast.NodeIndex {
@@ -643,7 +638,7 @@ fn parseModuleSpecifier(parser: *Parser) Error!?ast.NodeIndex {
 pub fn parseWithClause(
     parser: *Parser,
     comptime owner: enum { statement, ambient_module },
-) Error!ast.IndexRange {
+) Error!ast.NodeList {
     const is_assert = parser.at(.assert) and !parser.current_token.hasLineTerminatorBefore();
     if (!parser.at(.with) and !is_assert) return .empty;
     try parser.advance() orelse return .empty;
@@ -692,7 +687,7 @@ fn parseImportAttribute(parser: *Parser) Error!?ast.NodeIndex {
     );
     const value = try literals.parseStringLiteral(parser) orelse return null;
 
-    return try parser.finish(start, .{ .import_attribute = .{ .key = key, .value = value } });
+    return try parser.finish(start, .import_attribute, .{ .key = key, .value = value });
 }
 
 pub fn parseDynamicImport(
@@ -714,9 +709,9 @@ pub fn parseDynamicImport(
         return null;
     }
 
-    return try parser.finish(parser.tree.span(import_keyword).start, .{ .import_expression = .{
+    return try parser.finish(parser.tree.span(import_keyword).start, .import_expression, .{
         .source = source,
         .options = options,
         .phase = phase,
-    } });
+    });
 }

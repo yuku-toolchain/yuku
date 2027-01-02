@@ -74,7 +74,7 @@ pub fn parseStatement(parser: *Parser, body: Parser.BodyKind) Error!?ast.NodeInd
         .@"try" => parseTryStatement(parser),
         .left_brace => parseBlockStatement(parser),
         .debugger => parseDebuggerStatement(parser),
-        .semicolon => parser.leaf(.{ .empty_statement = .{} }),
+        .semicolon => parser.leaf(.empty_statement, .{}),
         else => parseExpressionOrLabeledStatementOrDirective(parser),
     };
 }
@@ -84,23 +84,29 @@ pub fn parseSingleStatement(parser: *Parser) Error!?ast.NodeIndex {
     const tree = &parser.tree;
     const span = tree.span(statement);
 
-    const end: u32, const message: []const u8 = switch (tree.data(statement)) {
-        .function => |function| .{
-            tree.span(function.params).end,
-            if (function.async and function.generator)
-                "Async generators can only be declared at the top level or inside a block"
-            else if (function.async)
-                "Async functions can only be declared at the top level or inside a block"
-            else if (function.generator)
-                "Generators can only be declared at the top level or inside a block"
-            else
-                return statement,
+    const end: u32, const message: []const u8 = switch (tree.tag(statement)) {
+        .function => blk: {
+            const function = tree.get(.function, statement);
+            break :blk .{
+                tree.span(function.params).end,
+                if (function.async and function.generator)
+                    "Async generators can only be declared at the top level or inside a block"
+                else if (function.async)
+                    "Async functions can only be declared at the top level or inside a block"
+                else if (function.generator)
+                    "Generators can only be declared at the top level or inside a block"
+                else
+                    return statement,
+            };
         },
-        .class => |declaration| .{
-            if (declaration.id != .null) tree.span(declaration.id).end else span.end,
-            "Classes can only be declared at the top level or inside a block",
+        .class => blk: {
+            const id = tree.get(.class, statement).id;
+            break :blk .{
+                if (id != .null) tree.span(id).end else span.end,
+                "Classes can only be declared at the top level or inside a block",
+            };
         },
-        .variable_declaration => |declaration| switch (declaration.kind) {
+        .variable_declaration => switch (tree.get(.variable_declaration, statement).kind) {
             .@"var" => return statement,
             else => |kind| .{
                 span.end,
@@ -137,7 +143,7 @@ fn checkImportExportPosition(
     body: Parser.BodyKind,
 ) Error!?ast.NodeIndex {
     const node = statement orelse return null;
-    const outside_module: []const u8, const nested: []const u8 = switch (parser.tree.data(node)) {
+    const outside_module: []const u8, const nested: []const u8 = switch (parser.tree.tag(node)) {
         .import_declaration => .{
             "Cannot use an import declaration outside a module",
             "An import declaration can only be used at the top level of a module",
@@ -178,19 +184,17 @@ noinline fn parseDecoratedStatement(parser: *Parser) Error!?ast.NodeIndex {
 
 fn parseExpressionOrLabeledStatementOrDirective(parser: *Parser) Error!?ast.NodeIndex {
     const expression = try expressions.parseFull(parser) orelse return null;
-    const data = parser.tree.data(expression);
+    const tag = parser.tree.tag(expression);
 
-    if (parser.context.directive_prologue and data == .string_literal) {
+    if (parser.context.directive_prologue and tag == .string_literal) {
         const span = parser.tree.span(expression);
-        return parser.finishStatement(span.start, .{
-            .directive = .{
-                .expression = expression,
-                // "use strict" recognition matches exact code units, not the decoded value
-                .value = parser.tree.sourceSlice(span.start + 1, span.end - 1),
-            },
+        return parser.finishStatement(span.start, .directive, .{
+            .expression = expression,
+            // "use strict" recognition matches exact code units, not the decoded value
+            .value = parser.tree.sourceSlice(span.start + 1, span.end - 1),
         });
     }
-    if (data == .identifier_reference and parser.at(.colon)) {
+    if (tag == .identifier_reference and parser.at(.colon)) {
         return parseLabeledStatement(parser, expression);
     }
     return finishExpressionStatement(parser, expression);
@@ -205,8 +209,8 @@ inline fn finishExpressionStatement(
     parser: *Parser,
     expression: ast.NodeIndex,
 ) Error!?ast.NodeIndex {
-    return parser.finishStatement(parser.tree.span(expression).start, .{
-        .expression_statement = .{ .expression = expression },
+    return parser.finishStatement(parser.tree.span(expression).start, .expression_statement, .{
+        .expression = expression,
     });
 }
 
@@ -229,14 +233,12 @@ noinline fn parseAsyncFunctionOrExpression(parser: *Parser) Error!?ast.NodeIndex
 // https://tc39.es/ecma262/#sec-labelled-statements
 fn parseLabeledStatement(parser: *Parser, identifier: ast.NodeIndex) Error!?ast.NodeIndex {
     const span = parser.tree.span(identifier);
-    const name = parser.tree.data(identifier).identifier_reference.name;
-    const label = try parser.tree.addNode(.{ .label_identifier = .{ .name = name } }, span);
+    const name = parser.tree.get(.identifier_reference, identifier).name;
+    const label = try parser.tree.addNode(.label_identifier, .{ .name = name }, span);
 
     _ = try parser.take(.colon) orelse return null;
     const body = try parseSingleStatement(parser) orelse return null;
-    return try parser.finish(span.start, .{
-        .labeled_statement = .{ .label = label, .body = body },
-    });
+    return try parser.finish(span.start, .labeled_statement, .{ .label = label, .body = body });
 }
 
 // https://tc39.es/ecma262/#prod-BlockStatement
@@ -250,7 +252,7 @@ fn parseBlockStatement(parser: *Parser) Error!?ast.NodeIndex {
         "Expected '}' to close the block",
         "Check that every '{' in the block has a matching '}'",
     )) return null;
-    return try parser.finish(start, .{ .block_statement = .{ .body = body } });
+    return try parser.finish(start, .block_statement, .{ .body = body });
 }
 
 // https://tc39.es/ecma262/#sec-switch-statement
@@ -280,8 +282,9 @@ noinline fn parseSwitchStatement(parser: *Parser) Error!?ast.NodeIndex {
     if (!try parser.expect(.right_brace, "Expected '}' to close the 'switch' body", null)) {
         return null;
     }
-    return try parser.finish(start, .{
-        .switch_statement = .{ .discriminant = discriminant, .cases = case_nodes },
+    return try parser.finish(start, .switch_statement, .{
+        .discriminant = discriminant,
+        .cases = case_nodes,
     });
 }
 
@@ -306,9 +309,8 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
         !parser.at(.eof))
     {
         const statement = try parseStatement(parser, .other) orelse break;
-        const data = parser.tree.data(statement);
-        if (data == .variable_declaration) {
-            const kind = data.variable_declaration.kind;
+        if (parser.tree.tag(statement) == .variable_declaration) {
+            const kind = parser.tree.get(.variable_declaration, statement).kind;
             if (kind == .using or kind == .await_using) try parser.report(
                 parser.tree.span(statement),
                 try parser.fmt(
@@ -322,8 +324,9 @@ fn parseSwitchCase(parser: *Parser) Error!?ast.NodeIndex {
         try consequent.append(statement);
     }
 
-    return try parser.finish(start, .{
-        .switch_case = .{ .@"test" = test_expr, .consequent = try consequent.finish() },
+    return try parser.finish(start, .switch_case, .{
+        .@"test" = test_expr,
+        .consequent = try consequent.finish(),
     });
 }
 
@@ -341,8 +344,10 @@ fn parseIfStatement(parser: *Parser) Error!?ast.NodeIndex {
     else
         .null;
 
-    return try parser.finish(start, .{
-        .if_statement = .{ .@"test" = test_expr, .consequent = consequent, .alternate = alternate },
+    return try parser.finish(start, .if_statement, .{
+        .@"test" = test_expr,
+        .consequent = consequent,
+        .alternate = alternate,
     });
 }
 
@@ -355,9 +360,7 @@ fn parseWhileStatement(parser: *Parser) Error!?ast.NodeIndex {
         "Expected ')' after the 'while' condition",
     ) orelse return null;
     const body = try parseSingleStatement(parser) orelse return null;
-    return try parser.finish(start, .{
-        .while_statement = .{ .@"test" = test_expr, .body = body },
-    });
+    return try parser.finish(start, .while_statement, .{ .@"test" = test_expr, .body = body });
 }
 
 // https://tc39.es/ecma262/#sec-do-while-statement
@@ -373,9 +376,7 @@ noinline fn parseDoWhileStatement(parser: *Parser) Error!?ast.NodeIndex {
 
     // ASI always inserts a semicolon after the `)` of do-while
     _ = try parser.eat(.semicolon) orelse return null;
-    return try parser.finish(start, .{
-        .do_while_statement = .{ .body = body, .@"test" = test_expr },
-    });
+    return try parser.finish(start, .do_while_statement, .{ .body = body, .@"test" = test_expr });
 }
 
 // https://tc39.es/ecma262/#sec-with-statement
@@ -387,9 +388,7 @@ noinline fn parseWithStatement(parser: *Parser) Error!?ast.NodeIndex {
         "Expected ')' after the 'with' object",
     ) orelse return null;
     const body = try parseSingleStatement(parser) orelse return null;
-    return try parser.finish(start, .{
-        .with_statement = .{ .object = object, .body = body },
-    });
+    return try parser.finish(start, .with_statement, .{ .object = object, .body = body });
 }
 
 // https://tc39.es/ecma262/#sec-break-statement
@@ -406,10 +405,10 @@ fn parseBreakOrContinueStatement(
         try literals.parseLabelIdentifier(parser) orelse return null;
 
     return parser.finishStatement(start, switch (keyword) {
-        .@"break" => .{ .break_statement = .{ .label = label } },
-        .@"continue" => .{ .continue_statement = .{ .label = label } },
+        .@"break" => .break_statement,
+        .@"continue" => .continue_statement,
         else => comptime unreachable,
-    });
+    }, .{ .label = label });
 }
 
 // https://tc39.es/ecma262/#sec-return-statement
@@ -427,9 +426,7 @@ fn parseReturnStatement(parser: *Parser) Error!?ast.NodeIndex {
         .null
     else
         try expressions.parseFull(parser) orelse return null;
-    return parser.finishStatement(keyword.start, .{
-        .return_statement = .{ .argument = argument },
-    });
+    return parser.finishStatement(keyword.start, .return_statement, .{ .argument = argument });
 }
 
 // https://tc39.es/ecma262/#sec-throw-statement
@@ -443,7 +440,7 @@ fn parseThrowStatement(parser: *Parser) Error!?ast.NodeIndex {
     );
 
     const argument = try expressions.parseFull(parser) orelse return null;
-    return parser.finishStatement(start, .{ .throw_statement = .{ .argument = argument } });
+    return parser.finishStatement(start, .throw_statement, .{ .argument = argument });
 }
 
 // https://tc39.es/ecma262/#sec-try-statement
@@ -462,8 +459,10 @@ noinline fn parseTryStatement(parser: *Parser) Error!?ast.NodeIndex {
     if (handler == .null and finalizer == .null) {
         return parser.failExpected("Expected 'catch' or 'finally' after the 'try' block", .{});
     }
-    return try parser.finish(start, .{
-        .try_statement = .{ .block = block, .handler = handler, .finalizer = finalizer },
+    return try parser.finish(start, .try_statement, .{
+        .block = block,
+        .handler = handler,
+        .finalizer = finalizer,
     });
 }
 
@@ -481,11 +480,11 @@ fn parseCatchClause(parser: *Parser) Error!?ast.NodeIndex {
     }
 
     const body = try parseBlockStatement(parser) orelse return null;
-    return try parser.finish(start, .{ .catch_clause = .{ .param = param, .body = body } });
+    return try parser.finish(start, .catch_clause, .{ .param = param, .body = body });
 }
 
 // https://tc39.es/ecma262/#sec-debugger-statement
 fn parseDebuggerStatement(parser: *Parser) Error!?ast.NodeIndex {
     const start = try parser.take(.debugger) orelse return null;
-    return parser.finishStatement(start, .{ .debugger_statement = .{} });
+    return parser.finishStatement(start, .debugger_statement, .{});
 }

@@ -1,4 +1,5 @@
-import { BindingFlags, type Semantic } from "../core/decode";
+import { BindingFlags } from "../core/decode";
+import type { Decoded, ExportRecord, ImportRecord, Semantic } from "../core/decoded";
 import type { Diagnostic, Identifier, JSXIdentifier, Node } from "../types";
 import { rename } from "./rename";
 import type { SourceFile } from "./source-file";
@@ -126,15 +127,15 @@ export class Scope {
   }
   /** The node that creates it. */
   get node(): Node {
-    return this.model.semantic.scope.node(this.id);
+    return this.model.nodeOf(this.model.semantic.scope.node(this.id));
   }
   get parent(): Scope | null {
-    const parent = this.model.semantic.scope.parentId(this.id);
+    const parent = this.model.semantic.scope.parent(this.id);
     return parent === null ? null : this.model.scopes[parent]!;
   }
   /** Where a `var` declared in it lands. */
   get hoistTarget(): Scope {
-    return this.model.scopes[this.model.semantic.scope.hoistTargetId(this.id)]!;
+    return this.model.scopes[this.model.semantic.scope.hoistTarget(this.id)]!;
   }
   /** The bindings it declares. */
   get bindings(): readonly Binding[] {
@@ -190,12 +191,11 @@ export class Binding {
     return this.model.semantic.symbol.flags(this.id);
   }
   get scope(): Scope {
-    return this.model.scopes[this.model.semantic.symbol.scopeId(this.id)]!;
+    return this.model.scopes[this.model.semantic.symbol.scope(this.id)]!;
   }
   /** Each declaration's name node. */
   get declarations(): readonly Node[] {
-    const { symbol } = this.model.semantic;
-    return arrayOf(symbol.declCount(this.id), (i) => symbol.declNode(this.id, i));
+    return Array.from(this.model.declarationsOf(this.id), (i) => this.model.nodeOf(i));
   }
   /** Its uses in this file. */
   get references(): readonly Reference[] {
@@ -254,30 +254,31 @@ export class Reference {
     return this.model.file;
   }
   get name(): string {
-    const binding = this.model.semantic.reference.symbolId(this.id);
+    const binding = this.model.semantic.reference.symbol(this.id);
     if (binding === null) return this.model.semantic.reference.name(this.id);
     return this.model.bindingName(binding);
   }
   get scope(): Scope {
-    return this.model.scopes[this.model.semantic.reference.scopeId(this.id)]!;
+    return this.model.scopes[this.model.semantic.reference.scope(this.id)]!;
   }
   get node(): Identifier | JSXIdentifier {
-    return this.model.semantic.reference.node(this.id);
+    const node = this.model.nodeOf(this.model.semantic.reference.node(this.id));
+    return node as Identifier | JSXIdentifier;
   }
   get space(): Space {
     return this.model.semantic.reference.space(this.id);
   }
   /** Whether the use is erased with the types. */
   get inTypePosition(): boolean {
-    return this.model.semantic.reference.inTypePosition(this.id);
+    return this.model.semantic.reference.typePosition(this.id);
   }
   /** Whether it assigns to the name. */
   get isWrite(): boolean {
-    return this.model.semantic.reference.isWrite(this.id);
+    return this.model.semantic.reference.write(this.id);
   }
   /** Null for a global or undeclared name. */
   get binding(): Binding | null {
-    return this.model.bindingAt(this.model.semantic.reference.symbolId(this.id));
+    return this.model.bindingAt(this.model.semantic.reference.symbol(this.id));
   }
 }
 
@@ -286,38 +287,40 @@ export class Import {
   /** @internal */
   _resolved: SourceFile | null = null;
   private model: Model;
+  private record: ImportRecord;
 
   /** @internal */
-  constructor(model: Model, id: number) {
+  constructor(model: Model, id: number, record: ImportRecord) {
     this.model = model;
     this.id = id;
+    this.record = record;
   }
   get file(): SourceFile {
     return this.model.file;
   }
   get kind(): ImportKind {
-    return this.model.semantic.import.kind(this.id);
+    return this.record.kind;
   }
   /** The imported name of a `"named"` record, `"default"` for a default import. */
   get name(): string | null {
-    return this.kind === "named" ? this.model.semantic.import.name(this.id) : null;
+    return this.kind === "named" ? this.record.name : null;
   }
   /** The binding it declares. */
   get local(): Binding | null {
-    return this.model.bindingAt(this.model.semantic.import.symbolId(this.id));
+    return this.model.bindingAt(this.record.symbol);
   }
   get specifier(): string {
-    return this.model.semantic.import.specifier(this.id);
+    return this.record.specifier;
   }
   get typeOnly(): boolean {
-    return this.model.semantic.import.typeOnly(this.id);
+    return this.record.typeOnly;
   }
   get phase(): "source" | "defer" | null {
-    return this.model.semantic.import.phase(this.id);
+    return this.record.phase;
   }
   /** The specifier, the declaration, or the call. */
   get node(): Node {
-    return this.model.semantic.import.node(this.id);
+    return this.model.nodeOf(this.record.node);
   }
   /** Null outside the project. */
   get resolvedFile(): SourceFile | null {
@@ -326,7 +329,7 @@ export class Import {
   }
   /** @internal */
   get _scope(): Scope {
-    return this.model.scopes[this.model.semantic.import.scopeId(this.id)!]!;
+    return this.model.scopes[this.record.scope!]!;
   }
 }
 
@@ -335,44 +338,46 @@ export class Export {
   /** @internal */
   _resolved: SourceFile | null = null;
   private model: Model;
+  private record: ExportRecord;
 
   /** @internal */
-  constructor(model: Model, id: number) {
+  constructor(model: Model, id: number, record: ExportRecord) {
     this.model = model;
     this.id = id;
+    this.record = record;
   }
   get file(): SourceFile {
     return this.model.file;
   }
   get kind(): ExportKind {
-    return this.model.semantic.export.kind(this.id);
+    return this.record.kind;
   }
   /** The exported name, or N of `export as namespace N`, null for `"star"` and `"equals"`. */
   get name(): string | null {
     const kind = this.kind;
-    return kind === "star" || kind === "equals" ? null : this.model.semantic.export.name(this.id);
+    return kind === "star" || kind === "equals" ? null : this.record.name;
   }
   /** The binding it exports from this file. */
   get local(): Binding | null {
-    return this.model.bindingAt(this.model.semantic.export.symbolId(this.id));
+    return this.model.bindingAt(this.record.symbol);
   }
   /** The module it re-exports from. */
   get specifier(): string | null {
     const kind = this.kind;
     return kind === "reExport" || kind === "namespace" || kind === "star"
-      ? this.model.semantic.export.specifier(this.id)
+      ? this.record.specifier
       : null;
   }
   /** The name a `"reExport"` takes from its module. */
   get fromName(): string | null {
-    return this.kind === "reExport" ? this.model.semantic.export.fromName(this.id) : null;
+    return this.kind === "reExport" ? this.record.fromName : null;
   }
   get typeOnly(): boolean {
-    return this.model.semantic.export.typeOnly(this.id);
+    return this.record.typeOnly;
   }
   /** The specifier, the declared name, or the statement. */
   get node(): Node {
-    return this.model.semantic.export.node(this.id);
+    return this.model.nodeOf(this.record.node);
   }
   /** The file it re-exports from, null outside the project. */
   get resolvedFile(): SourceFile | null {
@@ -384,42 +389,51 @@ export class Export {
 export class Model {
   readonly file: SourceFile;
   readonly semantic: Semantic;
+  private decoded: Decoded;
   private scopeRows: Scope[] | null = null;
   private bindingRows: Binding[] | null = null;
   private referenceRows: Reference[] | null = null;
   private importRows: Import[] | null = null;
   private exportRows: Export[] | null = null;
-  private bindingsByScope: Binding[][] | null = null;
-  private referencesByBinding: Reference[][] | null = null;
+  private bindingsByScope: Map<number, Binding[]> = new Map();
+  private referencesByBinding: Map<number, Reference[]> = new Map();
   private declarationsByNode: Map<number, number> | null = null;
   private referencesByNode: Map<number, number> | null = null;
   private importsByBinding: Map<Binding, Import> | null = null;
   private exported: { byName: Map<string, Export>; stars: Export[] } | null = null;
   readonly names: Map<number, string> = new Map();
 
-  constructor(file: SourceFile, semantic: Semantic) {
+  constructor(file: SourceFile, decoded: Decoded, semantic: Semantic) {
     this.file = file;
+    this.decoded = decoded;
     this.semantic = semantic;
   }
 
   get scopes(): Scope[] {
-    return (this.scopeRows ??= this.rows("scope", (id) => new Scope(this, id)));
+    return (this.scopeRows ??= arrayOf(this.semantic.scope.count, (id) => new Scope(this, id)));
   }
   get bindings(): Binding[] {
-    return (this.bindingRows ??= this.rows("symbol", (id) => new Binding(this, id)));
+    return (this.bindingRows ??= arrayOf(this.semantic.symbol.count, (id) => new Binding(this, id)));
   }
   get references(): Reference[] {
-    return (this.referenceRows ??= this.rows("reference", (id) => new Reference(this, id)));
+    return (this.referenceRows ??= arrayOf(
+      this.semantic.reference.count,
+      (id) => new Reference(this, id),
+    ));
   }
   get imports(): Import[] {
-    return (this.importRows ??= this.rows("import", (id) => new Import(this, id)));
+    return (this.importRows ??= this.semantic.imports.map((record, id) => new Import(this, id, record)));
   }
   get exports(): Export[] {
-    return (this.exportRows ??= this.rows("export", (id) => new Export(this, id)));
+    return (this.exportRows ??= this.semantic.exports.map((record, id) => new Export(this, id, record)));
   }
   get rootScope(): Scope {
     const scopes = this.scopes;
     return scopes.length > 1 && scopes[1]!.kind === "module" ? scopes[1]! : scopes[0]!;
+  }
+
+  nodeOf(index: number): Node {
+    return this.decoded.nodeOf(index);
   }
 
   bindingAt(id: number | null): Binding | null {
@@ -431,34 +445,40 @@ export class Model {
   }
 
   scopeBindings(scope: number): Binding[] {
-    if (this.bindingsByScope === null) {
-      const lists = arrayOf(this.semantic.scope.count, (): Binding[] => []);
-      for (const binding of this.bindings) lists[binding.scope.id]!.push(binding);
-      this.bindingsByScope = lists;
+    let list = this.bindingsByScope.get(scope);
+    if (list === undefined) {
+      const { symbol } = this.semantic;
+      list = [];
+      let id = this.semantic.scope.symbols(scope);
+      for (; id !== null; id = symbol.sibling(id)) list.push(this.bindings[id]!);
+      this.bindingsByScope.set(scope, list.reverse());
     }
-    return this.bindingsByScope[scope]!;
+    return list;
   }
 
   bindingReferences(binding: number): Reference[] {
-    if (this.referencesByBinding === null) {
-      const lists = arrayOf(this.semantic.symbol.count, (): Reference[] => []);
+    let list = this.referencesByBinding.get(binding);
+    if (list === undefined) {
       const { reference } = this.semantic;
-      for (const row of this.references) {
-        const target = reference.symbolId(row.id);
-        if (target !== null) lists[target]!.push(row);
-      }
-      this.referencesByBinding = lists;
+      list = [];
+      let id = this.semantic.symbol.firstUse(binding);
+      for (; id !== null; id = reference.nextUse(id)) list.push(this.references[id]!);
+      this.referencesByBinding.set(binding, list);
     }
-    return this.referencesByBinding[binding]!;
+    return list;
+  }
+
+  declarationsOf(binding: number): Int32Array {
+    const { declaration, declNodes } = this.semantic;
+    const start = declaration.start(binding);
+    return declNodes.subarray(start, start + declaration.len(binding));
   }
 
   declarationAt(index: number): Binding | null {
     if (this.declarationsByNode === null) {
       const map = new Map<number, number>();
-      const { symbol } = this.semantic;
-      for (let id = 0; id < symbol.count; id++) {
-        const count = symbol.declCount(id);
-        for (let i = 0; i < count; i++) map.set(symbol.declNodeIndex(id, i), id);
+      for (let id = 0; id < this.semantic.symbol.count; id++) {
+        for (const node of this.declarationsOf(id)) map.set(node, id);
       }
       this.declarationsByNode = map;
     }
@@ -469,7 +489,7 @@ export class Model {
     if (this.referencesByNode === null) {
       const map = new Map<number, number>();
       const { reference } = this.semantic;
-      for (let i = 0; i < reference.count; i++) map.set(reference.nodeIndex(i), i);
+      for (let i = 0; i < reference.count; i++) map.set(reference.node(i), i);
       this.referencesByNode = map;
     }
     const id = this.referencesByNode.get(index);
@@ -504,23 +524,13 @@ export class Model {
   }
 
   sharedBinding(scope: Scope, name: string, space: Space): Binding | null {
-    const next = this.semantic.scope.nextBodyId;
+    const next = this.semantic.nextBodies;
     const shared = scope.kind === "tsModule" ? BindingFlags.Exported : BindingFlags.EnumMember;
-    for (let body = next(scope.id); body !== null && body !== scope.id; body = next(body)) {
+    for (let body = next[scope.id]!; body >= 0 && body !== scope.id; body = next[body]!) {
       const found = this.scopes[body]!.find(name);
       if (found !== null && found.has(shared) && found.visibleIn(space)) return found;
     }
     return null;
-  }
-
-  private rows<T>(
-    table: "scope" | "symbol" | "reference" | "import" | "export",
-    make: (id: number) => T,
-  ): T[] {
-    const { count } = this.semantic[table];
-    const rows: T[] = [];
-    for (let id = 0; id < count; id++) rows.push(make(id));
-    return rows;
   }
 }
 
